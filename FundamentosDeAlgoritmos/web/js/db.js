@@ -1,3248 +1,592 @@
 /**
- * Módulo de Base de Datos Local (LocalStorage + IndexedDB Mirror)
- * Sistema de Gestión Escolar - Institución Educativa
+ * Módulo de Base de Datos Local (LocalStorage + IndexedDB)
+ * Incluye:
+ *  - Autenticación y Sesiones de Usuarios Administrativos
+ *  - Padrón de Estudiantes y Códigos Únicos
+ *  - Repositorio de Documentos Escaneados (PDF, PNG, JPG, JPEG) Internos y Externos (Traslados)
  */
 
-const DB_STORAGE_KEY = 'ie_sistema_estudiantes_v1';
-const DB_COUNTER_KEY = 'ie_sistema_correlativo_v1';
-const IDB_NAME = 'InstitucionEducativaDB';
-const IDB_VERSION = 1;
-const IDB_STORE = 'estudiantes';
+const DB_STORAGE_KEY = 'ie_sistema_estudiantes_v2';
+const DB_COUNTER_KEY = 'ie_sistema_correlativo_v2';
+const DB_DOCS_KEY = 'ie_sistema_documentos_v2';
+const DB_DOCS_COUNTER_KEY = 'ie_sistema_docs_correlativo_v2';
+const DB_SESSION_KEY = 'ie_sistema_sesion_activa_v2';
 
-// Datos iniciales de demostración para que el administrativo pueda probar el sistema de inmediato
+const IDB_NAME = 'InstitucionEducativaDB_v2';
+const IDB_VERSION = 1;
+const IDB_STORE_EST = 'estudiantes';
+const IDB_STORE_DOCS = 'documentos_archivos';
+
+// Cuentas administrativas autorizadas para el Login
+const USUARIOS_SISTEMA = [
+    {
+        usuario: 'admin',
+        clave: 'admin123',
+        nombreCompleto: 'Lic. Roberto Sánchez',
+        cargo: 'Director Administrativo',
+        rol: 'Administrador General',
+        iniciales: 'RS'
+    },
+    {
+        usuario: 'secretaria',
+        clave: 'colegio2026',
+        nombreCompleto: 'Lic. Ana María Vargas',
+        cargo: 'Secretaría Académica y Matrícula',
+        rol: 'Secretaría',
+        iniciales: 'AV'
+    },
+    {
+        usuario: 'tramites',
+        clave: 'documentos2026',
+        nombreCompleto: 'Téc. Carlos Mendoza',
+        cargo: 'Mesa de Partes, Archivo y Traslados',
+        rol: 'Gestión Documentaria',
+        iniciales: 'CM'
+    }
+];
+
+/**
+ * Genera una imagen PNG en Base64 simulando un documento escaneado oficial para los datos de demostración
+ */
+function generarDocumentoEscaneadoDemoPNG(titulo, subtitulo, lineasTexto, selloColor = '#1d4ed8') {
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 620;
+        canvas.height = 440;
+        const ctx = canvas.getContext('2d');
+
+        // Fondo de hoja escaneada
+        ctx.fillStyle = '#fcfcfd';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Marco institucional
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+        // Encabezado
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(18, 18, canvas.width - 36, 68);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 17px Segoe UI, sans-serif';
+        ctx.fillText('INSTITUCIÓN EDUCATIVA - EXPEDIENTE DIGITALIZADO', 36, 46);
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = '13px Segoe UI, sans-serif';
+        ctx.fillText(subtitulo, 36, 68);
+
+        // Título del documento
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 18px Segoe UI, sans-serif';
+        ctx.fillText(titulo, 36, 122);
+
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(36, 134);
+        ctx.lineTo(canvas.width - 36, 134);
+        ctx.stroke();
+
+        // Cuerpo del documento
+        ctx.fillStyle = '#334155';
+        ctx.font = '14px Segoe UI, sans-serif';
+        let y = 166;
+        for (const linea of lineasTexto) {
+            ctx.fillText(linea, 36, y);
+            y += 28;
+        }
+
+        // Sello de documento escaneado
+        ctx.save();
+        ctx.translate(450, 330);
+        ctx.rotate(-0.14);
+        ctx.strokeStyle = selloColor;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-90, -28, 180, 56);
+        ctx.fillStyle = selloColor;
+        ctx.font = 'bold 14px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('DOCUMENTO ESCANEADO', 0, -4);
+        ctx.font = '11px Consolas, monospace';
+        ctx.fillText('CONTROL ADMINISTRATIVO', 0, 14);
+        ctx.restore();
+
+        // Pie de página
+        ctx.fillStyle = '#64748b';
+        ctx.font = '11px Segoe UI, sans-serif';
+        ctx.fillText('Copia fiel del expediente físico escaneado en Secretaría Académica - Año Lectivo 2026', 36, 404);
+
+        return canvas.toDataURL('image/png');
+    } catch (e) {
+        return '';
+    }
+}
+
+// Datos iniciales de estudiantes
 const DATOS_SEMILLA = [
     {
         id: 'est-seed-1',
         codigo: 'EST-2026-0001',
-        dni: '40123456',
-        nombres: 'Paolo Guerrero',
-        apellidos: 'Gonzales',
-        nivel: 'Secundaria',
-        grado: 5,
+        dni: '74859612',
+        nombres: 'Mateo Alejandro',
+        apellidos: 'Quispe Mendoza',
+        nivel: 'Primaria',
+        grado: 4,
         seccion: 'A',
-        correoEstudiante: 'paolo.guerrero@colegio.edu.pe',
+        correoEstudiante: 'mateo.quispe@colegio.edu.pe',
         telefonoEstudiante: '987654321',
         parentescoApoderado: 'Madre',
-        nombresApoderado: 'Petronila',
-        apellidosApoderado: 'Gonzales Ganoza',
+        nombresApoderado: 'Carmen Rosa',
+        apellidosApoderado: 'Mendoza Salazar',
         telefonoApoderado: '987112233',
-        correoApoderado: 'dona.peta@gmail.com',
+        correoApoderado: 'carmen.mendoza@gmail.com',
         estado: 'Activo',
-        observaciones: 'Delantero estrella de la selección.',
+        modalidadIngreso: 'Regular',
+        colegioProcedencia: '',
+        observaciones: 'Entrega de documentación completa.',
         fechaRegistro: '2026-03-02T08:30:00.000Z',
         fechaActualizacion: '2026-03-02T08:30:00.000Z'
     },
     {
         id: 'est-seed-2',
         codigo: 'EST-2026-0002',
-        dni: '41234567',
-        nombres: 'Gianluca Lapadula',
-        apellidos: 'Vargas',
+        dni: '75963214',
+        nombres: 'Valentina Sofía',
+        apellidos: 'Rojas Huamán',
         nivel: 'Secundaria',
-        grado: 4,
+        grado: 3,
         seccion: 'B',
-        correoEstudiante: 'gianluca.lapadula@colegio.edu.pe',
+        correoEstudiante: 'valentina.rojas@colegio.edu.pe',
         telefonoEstudiante: '912345678',
         parentescoApoderado: 'Padre',
-        nombresApoderado: 'Franco',
-        apellidosApoderado: 'Lapadula',
+        nombresApoderado: 'Jorge Luis',
+        apellidosApoderado: 'Rojas Paredes',
         telefonoApoderado: '945678123',
-        correoApoderado: 'franco.lapadula@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Destaca en garra y entrega.',
+        correoApoderado: 'jrojas.paredes@hotmail.com',
+        estado: 'Trasladado',
+        modalidadIngreso: 'Traslado Externo Entrante',
+        colegioProcedencia: 'I.E. Nuestra Señora de Guadalupe',
+        observaciones: 'Ingreso por traslado externo con resolución aprobada.',
         fechaRegistro: '2026-03-03T09:15:00.000Z',
         fechaActualizacion: '2026-03-03T09:15:00.000Z'
     },
     {
         id: 'est-seed-3',
         codigo: 'EST-2026-0003',
-        dni: '42345678',
-        nombres: 'Makanaky',
-        apellidos: 'La Realiza Quispe',
+        dni: '76123489',
+        nombres: 'Sebastián Gabriel',
+        apellidos: 'Vargas Castillo',
         nivel: 'Secundaria',
         grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'jefferson.farfan@colegio.edu.pe',
+        seccion: 'A',
+        correoEstudiante: 'sebastian.vargas@colegio.edu.pe',
         telefonoEstudiante: '934567891',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosario',
-        apellidosApoderado: 'Guadalupe',
+        parentescoApoderado: 'Apoderado / Tutor',
+        nombresApoderado: 'María Elena',
+        apellidosApoderado: 'Castillo Vega',
         telefonoApoderado: '998877665',
-        correoApoderado: 'charo.guadalupe@gmail.com',
+        correoApoderado: 'mcastillo.vega@gmail.com',
         estado: 'Activo',
-        observaciones: 'Apasionado por el fútbol y la velocidad.',
+        modalidadIngreso: 'Regular',
+        colegioProcedencia: '',
+        observaciones: 'Pertenece al club de ciencias.',
         fechaRegistro: '2026-03-04T10:40:00.000Z',
         fechaActualizacion: '2026-03-04T10:40:00.000Z'
     },
     {
         id: 'est-seed-4',
         codigo: 'EST-2026-0004',
-        dni: '43456789',
-        nombres: 'Pedro Gallese',
-        apellidos: 'Quispe',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'pedro.gallese@colegio.edu.pe',
+        dni: '78451236',
+        nombres: 'Luciana Camila',
+        apellidos: 'Flores Gutiérrez',
+        nivel: 'Primaria',
+        grado: 1,
+        seccion: 'B',
+        correoEstudiante: 'luciana.flores@colegio.edu.pe',
         telefonoEstudiante: '965432187',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Alberto',
-        apellidosApoderado: 'Gallese',
+        parentescoApoderado: 'Madre',
+        nombresApoderado: 'Patricia Paola',
+        apellidosApoderado: 'Gutiérrez Ramos',
         telefonoApoderado: '954321987',
-        correoApoderado: 'alberto.gallese@gmail.com',
+        correoApoderado: 'patricia.gutierrez@gmail.com',
         estado: 'Activo',
-        observaciones: 'Excelente reflejos en el arco.',
+        modalidadIngreso: 'Regular',
+        colegioProcedencia: '',
+        observaciones: 'Nuevo ingreso 2026.',
         fechaRegistro: '2026-03-05T11:20:00.000Z',
         fechaActualizacion: '2026-03-05T11:20:00.000Z'
     },
     {
         id: 'est-seed-5',
         codigo: 'EST-2026-0005',
-        dni: '44567890',
-        nombres: 'Christian Cueva',
-        apellidos: 'Bravo',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'christian.cueva@colegio.edu.pe',
+        dni: '79321654',
+        nombres: 'Diego Alonso',
+        apellidos: 'Paredes Torres',
+        nivel: 'Primaria',
+        grado: 6,
+        seccion: 'C',
+        correoEstudiante: 'diego.paredes@colegio.edu.pe',
         telefonoEstudiante: '923456789',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Maura',
-        apellidosApoderado: 'Bravo',
+        parentescoApoderado: 'Padre',
+        nombresApoderado: 'Carlos Alberto',
+        apellidosApoderado: 'Paredes Silva',
         telefonoApoderado: '976543210',
-        correoApoderado: 'maura.bravo@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Habilidoso creador de juego.',
+        correoApoderado: 'cparedes.silva@yahoo.com',
+        estado: 'Trasladado',
+        modalidadIngreso: 'Traslado Externo Entrante',
+        colegioProcedencia: 'Colegio San Agustín',
+        observaciones: 'Traslado externo por cambio de domicilio familiar.',
         fechaRegistro: '2026-03-06T14:10:00.000Z',
         fechaActualizacion: '2026-03-06T14:10:00.000Z'
-    },
-    {
-        id: 'est-seed-6',
-        codigo: 'EST-2026-0006',
-        dni: '45678901',
-        nombres: 'Edison Flores',
-        apellidos: 'Peralta',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'edison.flores@colegio.edu.pe',
-        telefonoEstudiante: '932145678',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Alicia',
-        apellidosApoderado: 'Peralta',
-        telefonoApoderado: '981234567',
-        correoApoderado: 'alicia.peralta@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El "Orejas", muy querido por sus compañeros.',
-        fechaRegistro: '2026-03-07T08:00:00.000Z',
-        fechaActualizacion: '2026-03-07T08:00:00.000Z'
-    },
-    {
-        id: 'est-seed-7',
-        codigo: 'EST-2026-0007',
-        dni: '46789012',
-        nombres: 'Luis Advíncula',
-        apellidos: 'Castrillón',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'luis.advincula@colegio.edu.pe',
-        telefonoEstudiante: '943215678',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Luis',
-        apellidosApoderado: 'Advíncula',
-        telefonoApoderado: '992345671',
-        correoApoderado: 'advincula.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El rayo, velocidad pura en la banda.',
-        fechaRegistro: '2026-03-08T09:30:00.000Z',
-        fechaActualizacion: '2026-03-08T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-8',
-        codigo: 'EST-2026-0008',
-        dni: '47890123',
-        nombres: 'André Carrillo',
-        apellidos: 'Díaz',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'andre.carrillo@colegio.edu.pe',
-        telefonoEstudiante: '954326781',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Ana',
-        apellidosApoderado: 'Díaz',
-        telefonoApoderado: '913456782',
-        correoApoderado: 'ana.diaz@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'La Culebra, gran habilidad técnica.',
-        fechaRegistro: '2026-03-09T10:15:00.000Z',
-        fechaActualizacion: '2026-03-09T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-9',
-        codigo: 'EST-2026-0009',
-        dni: '48901234',
-        nombres: 'Renato Tapia',
-        apellidos: 'Cortijo',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'renato.tapia@colegio.edu.pe',
-        telefonoEstudiante: '965437892',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Luis',
-        apellidosApoderado: 'Tapia',
-        telefonoApoderado: '924567893',
-        correoApoderado: 'luis.tapia@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El capitán del futuro, líder en el mediocampo.',
-        fechaRegistro: '2026-03-10T11:00:00.000Z',
-        fechaActualizacion: '2026-03-10T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-10',
-        codigo: 'EST-2026-0010',
-        dni: '49012345',
-        nombres: 'Claudio Pizarro',
-        apellidos: 'Bosio',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'claudio.pizarro@colegio.edu.pe',
-        telefonoEstudiante: '976548903',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Claudio',
-        apellidosApoderado: 'Pizarro Dávila',
-        telefonoApoderado: '935678904',
-        correoApoderado: 'claudio.padre@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Embajador del fútbol peruano en Europa.',
-        fechaRegistro: '2026-03-11T12:00:00.000Z',
-        fechaActualizacion: '2026-03-11T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-11',
-        codigo: 'EST-2026-0011',
-        dni: '50123456',
-        nombres: 'Teófilo Cubillas',
-        apellidos: 'Arizaga',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'teofilo.cubillas@colegio.edu.pe',
-        telefonoEstudiante: '987651234',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Teresa',
-        apellidosApoderado: 'Arizaga',
-        telefonoApoderado: '946789015',
-        correoApoderado: 'teresa.arizaga@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El Nene, gloria histórica del balompié nacional.',
-        fechaRegistro: '2026-03-12T08:30:00.000Z',
-        fechaActualizacion: '2026-03-12T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-12',
-        codigo: 'EST-2026-0012',
-        dni: '51234567',
-        nombres: 'Héctor Chumpitaz',
-        apellidos: 'Gonzales',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'hector.chumpitaz@colegio.edu.pe',
-        telefonoEstudiante: '998762345',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Gonzales',
-        telefonoApoderado: '957890126',
-        correoApoderado: 'carmen.chumpitaz@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El Capitán de América.',
-        fechaRegistro: '2026-03-13T09:00:00.000Z',
-        fechaActualizacion: '2026-03-13T09:00:00.000Z'
-    },
-    {
-        id: 'est-seed-13',
-        codigo: 'EST-2026-0013',
-        dni: '52345678',
-        nombres: 'Jefferson Farfán',
-        apellidos: 'Guadalupe',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'jefferson.f@colegio.edu.pe',
-        telefonoEstudiante: '919873456',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosario',
-        apellidosApoderado: 'Guadalupe',
-        telefonoApoderado: '968901237',
-        correoApoderado: 'charo.g@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Estudiante destacado en deportes.',
-        fechaRegistro: '2026-03-14T10:00:00.000Z',
-        fechaActualizacion: '2026-03-14T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-14',
-        codigo: 'EST-2026-0014',
-        dni: '53456789',
-        nombres: 'Gastón Acurio',
-        apellidos: 'Jaramillo',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'gaston.acurio@colegio.edu.pe',
-        telefonoEstudiante: '920984567',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Gastón',
-        apellidosApoderado: 'Acurio Velarde',
-        telefonoApoderado: '979012348',
-        correoApoderado: 'gaston.padre@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Apasionado por la gastronomía peruana.',
-        fechaRegistro: '2026-03-15T11:00:00.000Z',
-        fechaActualizacion: '2026-03-15T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-15',
-        codigo: 'EST-2026-0015',
-        dni: '54567890',
-        nombres: 'Virgilio Martínez',
-        apellidos: 'Véliz',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'virgilio.martinez@colegio.edu.pe',
-        telefonoEstudiante: '931095678',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Luz',
-        apellidosApoderado: 'Véliz',
-        telefonoApoderado: '980123459',
-        correoApoderado: 'luz.veliz@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Interés por la investigación de ingredientes.',
-        fechaRegistro: '2026-03-16T12:00:00.000Z',
-        fechaActualizacion: '2026-03-16T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-16',
-        codigo: 'EST-2026-0016',
-        dni: '55678901',
-        nombres: 'Mitsuharu Tsumura',
-        apellidos: 'Miyashiro',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'mitsuharu.tsumura@colegio.edu.pe',
-        telefonoEstudiante: '942106789',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Jorge',
-        apellidosApoderado: 'Tsumura',
-        telefonoApoderado: '991234560',
-        correoApoderado: 'jorge.tsumura@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Creativo y detallista en artes culinarias.',
-        fechaRegistro: '2026-03-17T08:30:00.000Z',
-        fechaActualizacion: '2026-03-17T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-17',
-        codigo: 'EST-2026-0017',
-        dni: '56789012',
-        nombres: 'Pía León',
-        apellidos: 'Calderón',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'pia.leon@colegio.edu.pe',
-        telefonoEstudiante: '953217890',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Calderón',
-        telefonoApoderado: '902345671',
-        correoApoderado: 'rosa.calderon@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder en proyectos escolares grupales.',
-        fechaRegistro: '2026-03-18T09:30:00.000Z',
-        fechaActualizacion: '2026-03-18T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-18',
-        codigo: 'EST-2026-0018',
-        dni: '57890123',
-        nombres: 'Gian Marco',
-        apellidos: 'Zignago',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'gianmarco.zignago@colegio.edu.pe',
-        telefonoEstudiante: '964328901',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Regina',
-        apellidosApoderado: 'Alcover',
-        telefonoApoderado: '913456782',
-        correoApoderado: 'regina.alcover@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacado compositor y músico escolar.',
-        fechaRegistro: '2026-03-19T10:15:00.000Z',
-        fechaActualizacion: '2026-03-19T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-19',
-        codigo: 'EST-2026-0019',
-        dni: '58901234',
-        nombres: 'Eva Ayllón',
-        apellidos: 'Urbina',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'eva.ayllon@colegio.edu.pe',
-        telefonoEstudiante: '975439012',
-        parentescoApoderado: 'Tío',
-        nombresApoderado: 'José',
-        apellidosApoderado: 'Urbina',
-        telefonoApoderado: '924567893',
-        correoApoderado: 'jose.urbina@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Voz principal en el coro de la institución.',
-        fechaRegistro: '2026-03-20T11:00:00.000Z',
-        fechaActualizacion: '2026-03-20T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-20',
-        codigo: 'EST-2026-0020',
-        dni: '59012345',
-        nombres: 'Pedro Suárez-Vértiz',
-        apellidos: 'Alva',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'pedro.suarezvertiz@colegio.edu.pe',
-        telefonoEstudiante: '986540123',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'Alva',
-        telefonoApoderado: '935678904',
-        correoApoderado: 'maria.alva@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Inspiración en el área de literatura y música.',
-        fechaRegistro: '2026-03-21T12:00:00.000Z',
-        fechaActualizacion: '2026-03-21T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-21',
-        codigo: 'EST-2026-0021',
-        dni: '60123456',
-        nombres: 'Daniela Darcourt',
-        apellidos: 'Escalante',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'daniela.darcourt@colegio.edu.pe',
-        telefonoEstudiante: '997651234',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Patricia',
-        apellidosApoderado: 'Escalante',
-        telefonoApoderado: '946789015',
-        correoApoderado: 'patricia.escalante@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Gran talento para el canto y baile.',
-        fechaRegistro: '2026-03-22T08:30:00.000Z',
-        fechaActualizacion: '2026-03-22T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-22',
-        codigo: 'EST-2026-0022',
-        dni: '61234567',
-        nombres: 'Yahaira Plasencia',
-        apellidos: 'Quintanilla',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'yahaira.plasencia@colegio.edu.pe',
-        telefonoEstudiante: '908762345',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Javier',
-        apellidosApoderado: 'Plasencia',
-        telefonoApoderado: '957890126',
-        correoApoderado: 'javier.plasencia@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Representante en talleres de danza.',
-        fechaRegistro: '2026-03-23T09:15:00.000Z',
-        fechaActualizacion: '2026-03-23T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-23',
-        codigo: 'EST-2026-0023',
-        dni: '62345678',
-        nombres: 'Mario Vargas',
-        apellidos: 'Llosa',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'mario.vargasllosa@colegio.edu.pe',
-        telefonoEstudiante: '919873456',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Ernesto',
-        apellidosApoderado: 'Vargas Maldonado',
-        telefonoApoderado: '968901237',
-        correoApoderado: 'ernesto.vargas@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Premio Nobel de literatura juvenil interno.',
-        fechaRegistro: '2026-03-24T10:00:00.000Z',
-        fechaActualizacion: '2026-03-24T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-24',
-        codigo: 'EST-2026-0024',
-        dni: '63456789',
-        nombres: 'César Vallejo',
-        apellidos: 'Mendoza',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'cesar.vallejo@colegio.edu.pe',
-        telefonoEstudiante: '920984567',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'Mendoza Gurrionero',
-        telefonoApoderado: '979012348',
-        correoApoderado: 'maria.mendoza@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Poeta laureado de los juegos florales.',
-        fechaRegistro: '2026-03-25T11:00:00.000Z',
-        fechaActualizacion: '2026-03-25T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-25',
-        codigo: 'EST-2026-0025',
-        dni: '64567890',
-        nombres: 'José María',
-        apellidos: 'Arguedas Altamirano',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'josemaria.arguedas@colegio.edu.pe',
-        telefonoEstudiante: '931095678',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Víctor',
-        apellidosApoderado: 'Arguedas',
-        telefonoApoderado: '980123459',
-        correoApoderado: 'victor.arguedas@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Promotor de la cultura y lenguas originarias.',
-        fechaRegistro: '2026-03-26T12:00:00.000Z',
-        fechaActualizacion: '2026-03-26T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-26',
-        codigo: 'EST-2026-0026',
-        dni: '65678901',
-        nombres: 'Ricardo Palma',
-        apellidos: 'Soriano',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'ricardo.palma@colegio.edu.pe',
-        telefonoEstudiante: '942106789',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Dolores',
-        apellidosApoderado: 'Soriano',
-        telefonoApoderado: '991234560',
-        correoApoderado: 'dolores.soriano@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Amante de las tradiciones peruanas.',
-        fechaRegistro: '2026-03-27T08:30:00.000Z',
-        fechaActualizacion: '2026-03-27T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-27',
-        codigo: 'EST-2026-0027',
-        dni: '66789012',
-        nombres: 'Abraham Valdelomar',
-        apellidos: 'Pinto',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'abraham.valdelomar@colegio.edu.pe',
-        telefonoEstudiante: '953217890',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Anfiloquio',
-        apellidosApoderado: 'Valdelomar',
-        telefonoApoderado: '902345671',
-        correoApoderado: 'anfiloquio.v@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Creativo y escritor de cuentos cortos.',
-        fechaRegistro: '2026-03-28T09:30:00.000Z',
-        fechaActualizacion: '2026-03-28T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-28',
-        codigo: 'EST-2026-0028',
-        dni: '67890123',
-        nombres: 'Blanca Varela',
-        apellidos: 'Gonzales',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'blanca.varela@colegio.edu.pe',
-        telefonoEstudiante: '964328901',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Serafina',
-        apellidosApoderado: 'Gonzales',
-        telefonoApoderado: '913456782',
-        correoApoderado: 'serafina.g@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacada pluma en poesía contemporánea.',
-        fechaRegistro: '2026-03-29T10:15:00.000Z',
-        fechaActualizacion: '2026-03-29T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-29',
-        codigo: 'EST-2026-0029',
-        dni: '68901234',
-        nombres: 'Julio Ramón',
-        apellidos: 'Ribeyro Zúñiga',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'julioramon.ribeyro@colegio.edu.pe',
-        telefonoEstudiante: '975439012',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Julio',
-        apellidosApoderado: 'Ribeyro Bonello',
-        telefonoApoderado: '924567893',
-        correoApoderado: 'julio.ribeyro@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Narrador sobrio y reflexivo.',
-        fechaRegistro: '2026-03-30T11:00:00.000Z',
-        fechaActualizacion: '2026-03-30T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-30',
-        codigo: 'EST-2026-0030',
-        dni: '69012345',
-        nombres: 'Daniel Alomía',
-        apellidos: 'Robles',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'daniel.alomia@colegio.edu.pe',
-        telefonoEstudiante: '986540123',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Micaela',
-        apellidosApoderado: 'Robles',
-        telefonoApoderado: '935678904',
-        correoApoderado: 'micaela.robles@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Autor de composiciones andinas universales.',
-        fechaRegistro: '2026-03-31T12:00:00.000Z',
-        fechaActualizacion: '2026-03-31T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-31',
-        codigo: 'EST-2026-0031',
-        dni: '70123456',
-        nombres: 'Chabuca Granda',
-        apellidos: 'Larco',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'chabuca.granda@colegio.edu.pe',
-        telefonoEstudiante: '997651234',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Eduardo',
-        apellidosApoderado: 'Granda San Bartolomé',
-        telefonoApoderado: '946789015',
-        correoApoderado: 'eduardo.granda@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Icono de la música criolla.',
-        fechaRegistro: '2026-04-01T08:30:00.000Z',
-        fechaActualizacion: '2026-04-01T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-32',
-        codigo: 'EST-2026-0032',
-        dni: '71234567',
-        nombres: 'Lucha Reyes',
-        apellidos: 'B Rivera',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'lucha.reyes@colegio.edu.pe',
-        telefonoEstudiante: '908762345',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Lucila',
-        apellidosApoderado: 'B Rivera',
-        telefonoApoderado: '957890126',
-        correoApoderado: 'lucila.b@gmail.com',
-        estado: 'Activo',
-        observaciones: 'La Morena de Oro del Perú.',
-        fechaRegistro: '2026-04-02T09:15:00.000Z',
-        fechaActualizacion: '2026-04-02T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-33',
-        codigo: 'EST-2026-0033',
-        dni: '72345678',
-        nombres: 'Arturo Sabroso',
-        apellidos: 'Montoya',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'arturo.sabroso@colegio.edu.pe',
-        telefonoEstudiante: '919873456',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Arturo',
-        apellidosApoderado: 'Sabroso',
-        telefonoApoderado: '968901237',
-        correoApoderado: 'arturo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Perusionista destacado en cajón peruano.',
-        fechaRegistro: '2026-04-03T10:00:00.000Z',
-        fechaActualizacion: '2026-04-03T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-34',
-        codigo: 'EST-2026-0034',
-        dni: '73456789',
-        nombres: 'Pedro Paulet',
-        apellidos: 'Mostajo',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'pedro.paulet@colegio.edu.pe',
-        telefonoEstudiante: '920984567',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Antonia',
-        apellidosApoderado: 'Mostajo',
-        telefonoApoderado: '979012348',
-        correoApoderado: 'antonia.mostajo@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Pionero de la astronáutica mundial y ciencias.',
-        fechaRegistro: '2026-04-04T11:00:00.000Z',
-        fechaActualizacion: '2026-04-04T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-35',
-        codigo: 'EST-2026-0035',
-        dni: '74567890',
-        nombres: 'Federico Villarreal',
-        apellidos: 'Villarreal',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'federico.villarreal@colegio.edu.pe',
-        telefonoEstudiante: '931095678',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Manuel',
-        apellidosApoderado: 'Villarreal',
-        telefonoApoderado: '980123459',
-        correoApoderado: 'manuel.villarreal@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Sobresaliente en matemáticas y física.',
-        fechaRegistro: '2026-04-05T12:00:00.000Z',
-        fechaActualizacion: '2026-04-05T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-36',
-        codigo: 'EST-2026-0036',
-        dni: '75678901',
-        nombres: 'Javier Pérez de Cuéllar',
-        apellidos: 'Guerra',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'javier.perezdecuellar@colegio.edu.pe',
-        telefonoEstudiante: '942106789',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'Guerra',
-        telefonoApoderado: '991234560',
-        correoApoderado: 'maria.guerra@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder en diplomacia y resolución de conflictos.',
-        fechaRegistro: '2026-04-06T08:30:00.000Z',
-        fechaActualizacion: '2026-04-06T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-37',
-        codigo: 'EST-2026-0037',
-        dni: '76789012',
-        nombres: 'Raúl Porras',
-        apellidos: 'Barrenechea',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'raul.porras@colegio.edu.pe',
-        telefonoEstudiante: '953217890',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Juana',
-        apellidosApoderado: 'Barrenechea',
-        telefonoApoderado: '902345671',
-        correoApoderado: 'juana.barrenechea@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Apasionado por la historia nacional.',
-        fechaRegistro: '2026-04-07T09:30:00.000Z',
-        fechaActualizacion: '2026-04-07T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-38',
-        codigo: 'EST-2026-0038',
-        dni: '77890123',
-        nombres: 'Jorge Basadre',
-        apellidos: 'Grohmann',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'jorge.basadre@colegio.edu.pe',
-        telefonoEstudiante: '964328901',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Carlos',
-        apellidosApoderado: 'Basadre',
-        telefonoApoderado: '913456782',
-        correoApoderado: 'carlos.basadre@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Historiador riguroso y analítico.',
-        fechaRegistro: '2026-04-08T10:15:00.000Z',
-        fechaActualizacion: '2026-04-08T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-39',
-        codigo: 'EST-2026-0039',
-        dni: '78901234',
-        nombres: 'Túpac Amaru II',
-        apellidos: 'Condorcanqui',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'tupac.amaru@colegio.edu.pe',
-        telefonoEstudiante: '975439012',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Noguera',
-        telefonoApoderado: '924567893',
-        correoApoderado: 'rosa.noguera@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder nato y defensor de la justicia.',
-        fechaRegistro: '2026-04-09T11:00:00.000Z',
-        fechaActualizacion: '2026-04-09T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-40',
-        codigo: 'EST-2026-0040',
-        dni: '79012345',
-        nombres: 'Miguel Grau',
-        apellidos: 'Seminario',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'miguel.grau@colegio.edu.pe',
-        telefonoEstudiante: '986540123',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Juan Manuel',
-        apellidosApoderado: 'Grau',
-        telefonoApoderado: '935678904',
-        correoApoderado: 'juan.grau@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Ejemplo de honor, lealtad y caballerosidad.',
-        fechaRegistro: '2026-04-10T12:00:00.000Z',
-        fechaActualizacion: '2026-04-10T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-41',
-        codigo: 'EST-2026-0041',
-        dni: '80123456',
-        nombres: 'Francisco Bolognesi',
-        apellidos: 'Cervantes',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'francisco.bolognesi@colegio.edu.pe',
-        telefonoEstudiante: '997651234',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Juana',
-        apellidosApoderado: 'Cervantes',
-        telefonoApoderado: '946789015',
-        correoApoderado: 'juana.cervantes@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Firmeza y compromiso absoluto con el deber.',
-        fechaRegistro: '2026-04-11T08:30:00.000Z',
-        fechaActualizacion: '2026-04-11T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-42',
-        codigo: 'EST-2026-0042',
-        dni: '81234567',
-        nombres: 'Daniel Alcides',
-        apellidos: 'Carrión García',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'daniel.carrion@colegio.edu.pe',
-        telefonoEstudiante: '908762345',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Baltasar',
-        apellidosApoderado: 'Carrión',
-        telefonoApoderado: '957890126',
-        correoApoderado: 'baltasar.carrion@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Vocación científica y médica destacada.',
-        fechaRegistro: '2026-04-12T09:15:00.000Z',
-        fechaActualizacion: '2026-04-12T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-43',
-        codigo: 'EST-2026-0043',
-        dni: '82345678',
-        nombres: 'Santa Rosa de Lima',
-        apellidos: 'Flores de Oliva',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'isabel.flores@colegio.edu.pe',
-        telefonoEstudiante: '919873456',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'de Oliva',
-        telefonoApoderado: '968901237',
-        correoApoderado: 'maria.oliva@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Ejemplo de solidaridad y entrega al prójimo.',
-        fechaRegistro: '2026-04-13T10:00:00.000Z',
-        fechaActualizacion: '2026-04-13T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-44',
-        codigo: 'EST-2026-0044',
-        dni: '83456789',
-        nombres: 'San Martín de Porres',
-        apellidos: 'Velásquez',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'martin.porres@colegio.edu.pe',
-        telefonoEstudiante: '920984567',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Juan',
-        apellidosApoderado: 'de Porres',
-        telefonoApoderado: '979012348',
-        correoApoderado: 'juan.deporres@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Apoyo constante en obras de bien social.',
-        fechaRegistro: '2026-04-14T11:00:00.000Z',
-        fechaActualizacion: '2026-04-14T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-45',
-        codigo: 'EST-2026-0045',
-        dni: '84567890',
-        nombres: 'Magaly Medina',
-        apellidos: 'Vela',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'magaly.medina@colegio.edu.pe',
-        telefonoEstudiante: '931095678',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Luis',
-        apellidosApoderado: 'Medina',
-        telefonoApoderado: '980123459',
-        correoApoderado: 'luis.medina@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy crítica y observadora de las reglas.',
-        fechaRegistro: '2026-04-15T12:00:00.000Z',
-        fechaActualizacion: '2026-04-15T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-46',
-        codigo: 'EST-2026-0046',
-        dni: '85678901',
-        nombres: 'Gisela Valcárcel',
-        apellidos: 'Álvarez',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'gisela.valcarcel@colegio.edu.pe',
-        telefonoEstudiante: '942106789',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Teresa',
-        apellidosApoderado: 'Álvarez',
-        telefonoApoderado: '991234560',
-        correoApoderado: 'teresa.alvarez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Carismática y entusiasta en actividades artísticas.',
-        fechaRegistro: '2026-04-16T08:30:00.000Z',
-        fechaActualizacion: '2026-04-16T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-47',
-        codigo: 'EST-2026-0047',
-        dni: '86789012',
-        nombres: 'Raúl Romero',
-        apellidos: 'Salazar',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'raul.romero@colegio.edu.pe',
-        telefonoEstudiante: '953217890',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Raúl',
-        apellidosApoderado: 'Romero',
-        telefonoApoderado: '902345671',
-        correoApoderado: 'raul.romero.padre@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Líder en animación y entretenimiento escolar.',
-        fechaRegistro: '2026-04-17T09:30:00.000Z',
-        fechaActualizacion: '2026-04-17T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-48',
-        codigo: 'EST-2026-0048',
-        dni: '87890123',
-        nombres: 'Johanna San Miguel',
-        apellidos: 'Dammert',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'johanna.sanmiguel@colegio.edu.pe',
-        telefonoEstudiante: '964328901',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Dammert',
-        telefonoApoderado: '913456782',
-        correoApoderado: 'carmen.dammert@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy enérgica y participativa.',
-        fechaRegistro: '2026-04-18T10:15:00.000Z',
-        fechaActualizacion: '2026-04-18T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-49',
-        codigo: 'EST-2026-0049',
-        dni: '88901234',
-        nombres: 'Mathías Brivio',
-        apellidos: 'Vercellino',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'mathias.brivio@colegio.edu.pe',
-        telefonoEstudiante: '975439012',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Enrique',
-        apellidosApoderado: 'Brivio',
-        telefonoApoderado: '924567893',
-        correoApoderado: 'enrique.brivio@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Habilidad destacada en comunicación y oratoria.',
-        fechaRegistro: '2026-04-19T11:00:00.000Z',
-        fechaActualizacion: '2026-04-19T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-50',
-        codigo: 'EST-2026-0050',
-        dni: '89012345',
-        nombres: 'Gian Piero',
-        apellidos: 'Díaz',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'gianpiero.diaz@colegio.edu.pe',
-        telefonoEstudiante: '986540123',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Díaz',
-        telefonoApoderado: '935678904',
-        correoApoderado: 'rosa.diaz@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Dinámico y buen compañero.',
-        fechaRegistro: '2026-04-20T12:00:00.000Z',
-        fechaActualizacion: '2026-04-20T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-51',
-        codigo: 'EST-2026-0051',
-        dni: '40111222',
-        nombres: 'Stephanie Cayo',
-        apellidos: 'Sanguinetti',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'A',
-        correoEstudiante: 'stephanie.cayo@colegio.edu.pe',
-        telefonoEstudiante: '987111222',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Ana María',
-        apellidosApoderado: 'Sanguinetti',
-        telefonoApoderado: '987222333',
-        correoApoderado: 'ana.sanguinetti@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Talento destacado en actuación y baile infantil.',
-        fechaRegistro: '2026-04-21T08:30:00.000Z',
-        fechaActualizacion: '2026-04-21T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-52',
-        codigo: 'EST-2026-0052',
-        dni: '41222333',
-        nombres: 'Christian Meier',
-        apellidos: 'Zender',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'B',
-        correoEstudiante: 'christian.meier@colegio.edu.pe',
-        telefonoEstudiante: '912333444',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Antonio',
-        apellidosApoderado: 'Meier',
-        telefonoApoderado: '945444555',
-        correoApoderado: 'antonio.meier@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Muy aplicado en el curso de música y artes.',
-        fechaRegistro: '2026-04-22T09:15:00.000Z',
-        fechaActualizacion: '2026-04-22T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-53',
-        codigo: 'EST-2026-0053',
-        dni: '42333444',
-        nombres: 'Salvador del Solar',
-        apellidos: 'Labarthe',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'salvador.delsolar@colegio.edu.pe',
-        telefonoEstudiante: '934555666',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Luisa',
-        apellidosApoderado: 'Labarthe',
-        telefonoApoderado: '998666777',
-        correoApoderado: 'luisa.labarthe@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Excelente orador en exposiciones de clase.',
-        fechaRegistro: '2026-04-23T10:40:00.000Z',
-        fechaActualizacion: '2026-04-23T10:40:00.000Z'
-    },
-    {
-        id: 'est-seed-54',
-        codigo: 'EST-2026-0054',
-        dni: '43444555',
-        nombres: 'Magaly Solier',
-        apellidos: 'Romero',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'magaly.solier@colegio.edu.pe',
-        telefonoEstudiante: '965666778',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Demetrio',
-        apellidosApoderado: 'Solier',
-        telefonoApoderado: '954777889',
-        correoApoderado: 'demetrio.solier@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Poliglota y amante del quechua.',
-        fechaRegistro: '2026-04-24T11:20:00.000Z',
-        fechaActualizacion: '2026-04-24T11:20:00.000Z'
-    },
-    {
-        id: 'est-seed-55',
-        codigo: 'EST-2026-0055',
-        dni: '44555666',
-        nombres: 'Wendy Ramos',
-        apellidos: 'Caballero',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'wendy.ramos@colegio.edu.pe',
-        telefonoEstudiante: '923777889',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Caballero',
-        telefonoApoderado: '976888990',
-        correoApoderado: 'carmen.caballero@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy expresiva y alegre, fomenta la empatía.',
-        fechaRegistro: '2026-04-25T14:10:00.000Z',
-        fechaActualizacion: '2026-04-25T14:10:00.000Z'
-    },
-    {
-        id: 'est-seed-56',
-        codigo: 'EST-2026-0056',
-        dni: '45666777',
-        nombres: 'Carlos Alcántara',
-        apellidos: 'Barragán',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'carlos.alcantara@colegio.edu.pe',
-        telefonoEstudiante: '932888991',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Isabel',
-        apellidosApoderado: 'Barragán',
-        telefonoApoderado: '981999002',
-        correoApoderado: 'isabel.barragan@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El "Cachín", experto en ocurrencias divertidas.',
-        fechaRegistro: '2026-04-26T08:00:00.000Z',
-        fechaActualizacion: '2026-04-26T08:00:00.000Z'
-    },
-    {
-        id: 'est-seed-57',
-        codigo: 'EST-2026-0057',
-        dni: '46777888',
-        nombres: 'Bruno Ascenzo',
-        apellidos: 'Calderón',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'bruno.ascenzo@colegio.edu.pe',
-        telefonoEstudiante: '943999002',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Eduardo',
-        apellidosApoderado: 'Ascenzo',
-        telefonoApoderado: '992000113',
-        correoApoderado: 'eduardo.ascenzo@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Creativo en redacción de guiones y cuentos.',
-        fechaRegistro: '2026-04-27T09:30:00.000Z',
-        fechaActualizacion: '2026-04-27T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-58',
-        codigo: 'EST-2026-0058',
-        dni: '47888999',
-        nombres: 'Johanna Fabbri',
-        apellidos: 'Morales',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'johanna.fabbri@colegio.edu.pe',
-        telefonoEstudiante: '954000113',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Silvia',
-        apellidosApoderado: 'Morales',
-        telefonoApoderado: '913111224',
-        correoApoderado: 'silvia.morales@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Destaca en gimnasia rítmica y expresión corporal.',
-        fechaRegistro: '2026-04-28T10:15:00.000Z',
-        fechaActualizacion: '2026-04-28T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-59',
-        codigo: 'EST-2026-0059',
-        dni: '48999000',
-        nombres: 'Marco Zunino',
-        apellidos: 'Costa',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'marco.zunino@colegio.edu.pe',
-        telefonoEstudiante: '965111224',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Marco',
-        apellidosApoderado: 'Zunino',
-        telefonoApoderado: '924222335',
-        correoApoderado: 'marco.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Participa activamente en teatro infantil.',
-        fechaRegistro: '2026-04-29T11:00:00.000Z',
-        fechaActualizacion: '2026-04-29T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-60',
-        codigo: 'EST-2026-0060',
-        dni: '49000111',
-        nombres: 'Jason Day',
-        apellidos: 'Pérez',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'jason.day@colegio.edu.pe',
-        telefonoEstudiante: '976222335',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Pérez',
-        telefonoApoderado: '935333446',
-        correoApoderado: 'rosa.perez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Excelente lectura comprensiva.',
-        fechaRegistro: '2026-04-30T12:00:00.000Z',
-        fechaActualizacion: '2026-04-30T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-61',
-        codigo: 'EST-2026-0061',
-        dni: '50111223',
-        nombres: 'Gerardo Zamora',
-        apellidos: 'Paredes',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'gerardo.zamora@colegio.edu.pe',
-        telefonoEstudiante: '987333446',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Elena',
-        apellidosApoderado: 'Paredes',
-        telefonoApoderado: '946444557',
-        correoApoderado: 'elena.paredes@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy participativo en manualidades.',
-        fechaRegistro: '2026-05-01T08:30:00.000Z',
-        fechaActualizacion: '2026-05-01T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-62',
-        codigo: 'EST-2026-0062',
-        dni: '51222334',
-        nombres: 'Melania Urbina',
-        apellidos: 'Keller',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'melania.urbina@colegio.edu.pe',
-        telefonoEstudiante: '998444557',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Enrique',
-        apellidosApoderado: 'Urbina',
-        telefonoApoderado: '957555668',
-        correoApoderado: 'enrique.urbina@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Inicia su etapa escolar con gran entusiasmo.',
-        fechaRegistro: '2026-05-02T09:00:00.000Z',
-        fechaActualizacion: '2026-05-02T09:00:00.000Z'
-    },
-    {
-        id: 'est-seed-63',
-        codigo: 'EST-2026-0063',
-        dni: '52333445',
-        nombres: 'Mónica Sánchez',
-        apellidos: 'Cuadrado',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'monica.sanchez@colegio.edu.pe',
-        telefonoEstudiante: '919555668',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Cuadrado',
-        telefonoApoderado: '968666779',
-        correoApoderado: 'carmen.cuadrado@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacada en talleres de expresión oral y teatro.',
-        fechaRegistro: '2026-05-03T10:00:00.000Z',
-        fechaActualizacion: '2026-05-03T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-64',
-        codigo: 'EST-2026-0064',
-        dni: '53444556',
-        nombres: 'Karina Calmet',
-        apellidos: 'Figueroa',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'karina.calmet@colegio.edu.pe',
-        telefonoEstudiante: '920666779',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Jorge',
-        apellidosApoderado: 'Calmet',
-        telefonoApoderado: '979777890',
-        correoApoderado: 'jorge.calmet@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Muy ordenada y aplicada en sus tareas.',
-        fechaRegistro: '2026-05-04T11:00:00.000Z',
-        fechaActualizacion: '2026-05-04T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-65',
-        codigo: 'EST-2026-0065',
-        dni: '54555667',
-        nombres: 'Adolfo Chuiman',
-        apellidos: 'Vicharra',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'adolfo.chuiman@colegio.edu.pe',
-        telefonoEstudiante: '931777890',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Vicharra',
-        telefonoApoderado: '980888901',
-        correoApoderado: 'rosa.vicharra@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Simpático y carismático con sus compañeros.',
-        fechaRegistro: '2026-05-05T12:00:00.000Z',
-        fechaActualizacion: '2026-05-05T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-66',
-        codigo: 'EST-2026-0066',
-        dni: '55666778',
-        nombres: 'Gustavo Bueno',
-        apellidos: 'Málaga',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'gustavo.bueno@colegio.edu.pe',
-        telefonoEstudiante: '942888901',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Gustavo',
-        apellidosApoderado: 'Bueno',
-        telefonoApoderado: '991999012',
-        correoApoderado: 'gustavo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder en proyectos de historia y ciencias sociales.',
-        fechaRegistro: '2026-05-06T08:30:00.000Z',
-        fechaActualizacion: '2026-05-06T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-67',
-        codigo: 'EST-2026-0067',
-        dni: '56777889',
-        nombres: 'Efraín Aguilar',
-        apellidos: 'Pardavé',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'A',
-        correoEstudiante: 'efrain.aguilar@colegio.edu.pe',
-        telefonoEstudiante: '953999012',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Julia',
-        apellidosApoderado: 'Pardavé',
-        telefonoApoderado: '902000123',
-        correoApoderado: 'julia.pardave@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Organizador de eventos y actuaciones escolares.',
-        fechaRegistro: '2026-05-07T09:30:00.000Z',
-        fechaActualizacion: '2026-05-07T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-68',
-        codigo: 'EST-2026-0068',
-        dni: '57888990',
-        nombres: 'Nidia Bermejo',
-        apellidos: 'Flores',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'nidia.bermejo@colegio.edu.pe',
-        telefonoEstudiante: '964000123',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Manuel',
-        apellidosApoderado: 'Bermejo',
-        telefonoApoderado: '913111234',
-        correoApoderado: 'manuel.bermejo@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy aplicada y creativa en arte.',
-        fechaRegistro: '2026-05-08T10:15:00.000Z',
-        fechaActualizacion: '2026-05-08T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-69',
-        codigo: 'EST-2026-0069',
-        dni: '58999001',
-        nombres: 'Giovanni Ciccia',
-        apellidos: 'Gallo',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'giovanni.ciccia@colegio.edu.pe',
-        telefonoEstudiante: '975111234',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Gallo',
-        telefonoApoderado: '924222345',
-        correoApoderado: 'rosa.gallo@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Participa en recitales de poesía y música.',
-        fechaRegistro: '2026-05-09T11:00:00.000Z',
-        fechaActualizacion: '2026-05-09T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-70',
-        codigo: 'EST-2026-0070',
-        dni: '59000112',
-        nombres: 'Pietro Sibille',
-        apellidos: 'Vásquez',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'pietro.sibille@colegio.edu.pe',
-        telefonoEstudiante: '986222345',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Pietro',
-        apellidosApoderado: 'Sibille',
-        telefonoApoderado: '935333456',
-        correoApoderado: 'pietro.padre@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Disfruta de las clases de lectura y redacción.',
-        fechaRegistro: '2026-05-10T12:00:00.000Z',
-        fechaActualizacion: '2026-05-10T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-71',
-        codigo: 'EST-2026-0071',
-        dni: '60111234',
-        nombres: 'Christian Thorsen',
-        apellidos: 'Reich',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'christian.thorsen@colegio.edu.pe',
-        telefonoEstudiante: '997333456',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Irene',
-        apellidosApoderado: 'Reich',
-        telefonoApoderado: '946444567',
-        correoApoderado: 'irene.reich@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy colaborador en actividades deportivas.',
-        fechaRegistro: '2026-05-11T08:30:00.000Z',
-        fechaActualizacion: '2026-05-11T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-72',
-        codigo: 'EST-2026-0072',
-        dni: '61222345',
-        nombres: 'Magdyel Ugaz',
-        apellidos: 'Del Solar',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'C',
-        correoEstudiante: 'magdyel.ugaz@colegio.edu.pe',
-        telefonoEstudiante: '908444567',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Guillermo',
-        apellidosApoderado: 'Ugaz',
-        telefonoApoderado: '957555678',
-        correoApoderado: 'guillermo.ugaz@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Alegre, líder en danzas típicas.',
-        fechaRegistro: '2026-05-12T09:15:00.000Z',
-        fechaActualizacion: '2026-05-12T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-73',
-        codigo: 'EST-2026-0073',
-        dni: '62333456',
-        nombres: 'Tatiana Astengo',
-        apellidos: 'Díaz',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'A',
-        correoEstudiante: 'tatiana.astengo@colegio.edu.pe',
-        telefonoEstudiante: '919555678',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Díaz',
-        telefonoApoderado: '968666789',
-        correoApoderado: 'carmen.diaz@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Gran desenvolvimiento en debates escolares.',
-        fechaRegistro: '2026-05-13T10:00:00.000Z',
-        fechaActualizacion: '2026-05-13T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-74',
-        codigo: 'EST-2026-0074',
-        dni: '63444567',
-        nombres: 'Laszlo Kovacs',
-        apellidos: 'Baky',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'laszlo.kovacs@colegio.edu.pe',
-        telefonoEstudiante: '920666789',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Laszlo',
-        apellidosApoderado: 'Kovacs',
-        telefonoApoderado: '979777890',
-        correoApoderado: 'laszlo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Simpático y entusiasta en las clases de educación física.',
-        fechaRegistro: '2026-05-14T11:00:00.000Z',
-        fechaActualizacion: '2026-05-14T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-75',
-        codigo: 'EST-2026-0075',
-        dni: '64555678',
-        nombres: 'Mónica Delta',
-        apellidos: 'Salardi',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'monica.delta@colegio.edu.pe',
-        telefonoEstudiante: '931777890',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Beatriz',
-        apellidosApoderado: 'Salardi',
-        telefonoApoderado: '980888901',
-        correoApoderado: 'beatriz.salardi@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Directora del periódico mural escolar.',
-        fechaRegistro: '2026-05-15T12:00:00.000Z',
-        fechaActualizacion: '2026-05-15T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-76',
-        codigo: 'EST-2026-0076',
-        dni: '65666789',
-        nombres: 'Beto Ortiz',
-        apellidos: 'Pajuelo',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'beto.ortiz@colegio.edu.pe',
-        telefonoEstudiante: '942888901',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Alberto',
-        apellidosApoderado: 'Ortiz',
-        telefonoApoderado: '991999012',
-        correoApoderado: 'alberto.ortiz@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Muy curioso y rápido en razonamiento verbal.',
-        fechaRegistro: '2026-05-16T08:30:00.000Z',
-        fechaActualizacion: '2026-05-16T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-77',
-        codigo: 'EST-2026-0077',
-        dni: '66777890',
-        nombres: 'Jaime Bayly',
-        apellidos: 'Letts',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'jaime.bayly@colegio.edu.pe',
-        telefonoEstudiante: '953999012',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Doris',
-        apellidosApoderado: 'Letts',
-        telefonoApoderado: '902000123',
-        correoApoderado: 'doris.letts@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Habilidad innata para la escritura rápida y crítica.',
-        fechaRegistro: '2026-05-17T09:30:00.000Z',
-        fechaActualizacion: '2026-05-17T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-78',
-        codigo: 'EST-2026-0078',
-        dni: '67888901',
-        nombres: 'Federico Salazar',
-        apellidos: 'Steiger',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'federico.salazar@colegio.edu.pe',
-        telefonoEstudiante: '964000123',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Arturo',
-        apellidosApoderado: 'Salazar',
-        telefonoApoderado: '913111234',
-        correoApoderado: 'arturo.salazar@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Puntual, responsable y muy educado.',
-        fechaRegistro: '2026-05-18T10:15:00.000Z',
-        fechaActualizacion: '2026-05-18T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-79',
-        codigo: 'EST-2026-0079',
-        dni: '68999012',
-        nombres: 'Sol Carreño',
-        apellidos: 'García',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'sol.carreno@colegio.edu.pe',
-        telefonoEstudiante: '975111234',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Elena',
-        apellidosApoderado: 'García',
-        telefonoApoderado: '924222345',
-        correoApoderado: 'elena.garcia@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacada en comprensión lectora y valores.',
-        fechaRegistro: '2026-05-19T11:00:00.000Z',
-        fechaActualizacion: '2026-05-19T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-80',
-        codigo: 'EST-2026-0080',
-        dni: '69000123',
-        nombres: 'Renzo Schuller',
-        apellidos: 'Traverso',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'renzo.schuller@colegio.edu.pe',
-        telefonoEstudiante: '986222345',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Renzo',
-        apellidosApoderado: 'Schuller',
-        telefonoApoderado: '935333456',
-        correoApoderado: 'renzo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy bromista y querido en el aula.',
-        fechaRegistro: '2026-05-20T12:00:00.000Z',
-        fechaActualizacion: '2026-05-20T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-81',
-        codigo: 'EST-2026-0081',
-        dni: '70111235',
-        nombres: 'Raúl Ruidíaz',
-        apellidos: 'Misitich',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'raul.ruidiaz@colegio.edu.pe',
-        telefonoEstudiante: '997333456',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Zoila',
-        apellidosApoderado: 'Misitich',
-        telefonoApoderado: '946444567',
-        correoApoderado: 'zoila.misitich@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Delantero ágil y certero.',
-        fechaRegistro: '2026-05-21T08:30:00.000Z',
-        fechaActualizacion: '2026-05-21T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-82',
-        codigo: 'EST-2026-0082',
-        dni: '71222346',
-        nombres: 'Christian Ramos',
-        apellidos: 'Garagay',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'christian.ramos@colegio.edu.pe',
-        telefonoEstudiante: '908444567',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Pedro',
-        apellidosApoderado: 'Ramos',
-        telefonoApoderado: '957555678',
-        correoApoderado: 'pedro.ramos@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Defensa seguro y firme.',
-        fechaRegistro: '2026-05-22T09:15:00.000Z',
-        fechaActualizacion: '2026-05-22T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-83',
-        codigo: 'EST-2026-0083',
-        dni: '72333457',
-        nombres: 'Alberto Rodríguez',
-        apellidos: 'Valdelomar',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'alberto.rodriguez@colegio.edu.pe',
-        telefonoEstudiante: '919555678',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Valdelomar',
-        telefonoApoderado: '968666789',
-        correoApoderado: 'rosa.valdelomar@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Elegancia en el juego defensivo.',
-        fechaRegistro: '2026-05-23T10:00:00.000Z',
-        fechaActualizacion: '2026-05-23T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-84',
-        codigo: 'EST-2026-0084',
-        dni: '73444568',
-        nombres: 'Miguel Araujo',
-        apellidos: 'Blanco',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'miguel.araujo@colegio.edu.pe',
-        telefonoEstudiante: '920666789',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Miguel',
-        apellidosApoderado: 'Araujo',
-        telefonoApoderado: '979777890',
-        correoApoderado: 'miguel.araujo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Participativo y buen compañero en el deporte.',
-        fechaRegistro: '2026-05-24T11:00:00.000Z',
-        fechaActualizacion: '2026-05-24T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-85',
-        codigo: 'EST-2026-0085',
-        dni: '74555679',
-        nombres: 'Anderson Santamaría',
-        apellidos: 'Nosiglia',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'anderson.santamaria@colegio.edu.pe',
-        telefonoEstudiante: '931777890',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Juana',
-        apellidosApoderado: 'Nosiglia',
-        telefonoApoderado: '980888901',
-        correoApoderado: 'juana.nosiglia@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Fuerza y velocidad en la zaga.',
-        fechaRegistro: '2026-05-25T12:00:00.000Z',
-        fechaActualizacion: '2026-05-25T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-86',
-        codigo: 'EST-2026-0086',
-        dni: '75666790',
-        nombres: 'Yoshimar Yotún',
-        apellidos: 'Flores',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'yoshimar.yotun@colegio.edu.pe',
-        telefonoEstudiante: '942888901',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'Flores',
-        telefonoApoderado: '991999012',
-        correoApoderado: 'maria.flores.yotun@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Precisión impecable en los pases largos.',
-        fechaRegistro: '2026-05-26T08:30:00.000Z',
-        fechaActualizacion: '2026-05-26T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-87',
-        codigo: 'EST-2026-0087',
-        dni: '76777891',
-        nombres: 'Christofer Gonzales',
-        apellidos: 'Crespo',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'christofer.gonzales@colegio.edu.pe',
-        telefonoEstudiante: '953999012',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Jorge',
-        apellidosApoderado: 'Gonzales',
-        telefonoApoderado: '902000123',
-        correoApoderado: 'jorge.gonzales@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'La "Canchita", muy dinámico en el medio.',
-        fechaRegistro: '2026-05-27T09:30:00.000Z',
-        fechaActualizacion: '2026-05-27T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-88',
-        codigo: 'EST-2026-0088',
-        dni: '77888902',
-        nombres: 'Marcos López',
-        apellidos: 'Lanfranco',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'marcos.lopez@colegio.edu.pe',
-        telefonoEstudiante: '964000123',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Silvana',
-        apellidosApoderado: 'Lanfranco',
-        telefonoApoderado: '913111234',
-        correoApoderado: 'silvana.lanfranco@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Juventud y proyección por la banda izquierda.',
-        fechaRegistro: '2026-05-28T10:15:00.000Z',
-        fechaActualizacion: '2026-05-28T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-89',
-        codigo: 'EST-2026-0089',
-        dni: '78999013',
-        nombres: 'Alexander Callens',
-        apellidos: 'Asín',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'alexander.callens@colegio.edu.pe',
-        telefonoEstudiante: '975111234',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Alexander',
-        apellidosApoderado: 'Callens',
-        telefonoApoderado: '924222345',
-        correoApoderado: 'alexander.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Solidez y carácter en la defensa.',
-        fechaRegistro: '2026-05-29T11:00:00.000Z',
-        fechaActualizacion: '2026-05-29T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-90',
-        codigo: 'EST-2026-0090',
-        dni: '79000124',
-        nombres: 'Pedro Aquino',
-        apellidos: 'Sánchez',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'pedro.aquino@colegio.edu.pe',
-        telefonoEstudiante: '986222345',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosario',
-        apellidosApoderado: 'Sánchez',
-        telefonoApoderado: '935333456',
-        correoApoderado: 'rosario.sanchez@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Recuperación de balones con gran temperamento.',
-        fechaRegistro: '2026-05-30T12:00:00.000Z',
-        fechaActualizacion: '2026-05-30T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-91',
-        codigo: 'EST-2026-0091',
-        dni: '40123457',
-        nombres: 'Gladys Tejeda',
-        apellidos: 'Poma',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'gladys.tejeda@colegio.edu.pe',
-        telefonoEstudiante: '997333457',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: ' Marcelina',
-        apellidosApoderado: 'Poma',
-        telefonoApoderado: '946444568',
-        correoApoderado: 'marcelina.poma@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Campeona indiscutible en maratón y resistencia.',
-        fechaRegistro: '2026-05-31T08:30:00.000Z',
-        fechaActualizacion: '2026-05-31T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-92',
-        codigo: 'EST-2026-0092',
-        dni: '41234568',
-        nombres: 'Inés Melchor',
-        apellidos: 'Huiza',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'ines.melchor@colegio.edu.pe',
-        telefonoEstudiante: '908444568',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Celedonio',
-        apellidosApoderado: 'Melchor',
-        telefonoApoderado: '957555679',
-        correoApoderado: 'celedonio.melchor@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Ejemplo de disciplina, constancia y triunfo.',
-        fechaRegistro: '2026-06-01T09:15:00.000Z',
-        fechaActualizacion: '2026-06-01T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-93',
-        codigo: 'EST-2026-0093',
-        dni: '42345679',
-        nombres: 'Kimberly García',
-        apellidos: 'León',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'kimberly.garcia@colegio.edu.pe',
-        telefonoEstudiante: '919555679',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Gabriela',
-        apellidosApoderado: 'León',
-        telefonoApoderado: '968666790',
-        correoApoderado: 'gabriela.leon@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Campeona mundial de marcha atlética.',
-        fechaRegistro: '2026-06-02T10:00:00.000Z',
-        fechaActualizacion: '2026-06-02T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-94',
-        codigo: 'EST-2026-0094',
-        dni: '43456780',
-        nombres: 'Stefano Peschiera',
-        apellidos: 'Loret de Mola',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'stefano.peschiera@colegio.edu.pe',
-        telefonoEstudiante: '920666790',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Diego',
-        apellidosApoderado: 'Peschiera',
-        telefonoApoderado: '979777891',
-        correoApoderado: 'diego.peschiera@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Medallista olímpico, experto en deportes náuticos.',
-        fechaRegistro: '2026-06-03T11:00:00.000Z',
-        fechaActualizacion: '2026-06-03T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-95',
-        codigo: 'EST-2026-0095',
-        dni: '44567891',
-        nombres: 'Natalia Málaga',
-        apellidos: 'Dibós',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'natalia.malaga@colegio.edu.pe',
-        telefonoEstudiante: '931777891',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Lucía',
-        apellidosApoderado: 'Dibós',
-        telefonoApoderado: '980888902',
-        correoApoderado: 'lucia.dibos@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Carácter fuerte, líder en voleibol y disciplina.',
-        fechaRegistro: '2026-06-04T12:00:00.000Z',
-        fechaActualizacion: '2026-06-04T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-96',
-        codigo: 'EST-2026-0096',
-        dni: '45678902',
-        nombres: 'Gabriela Pérez',
-        apellidos: 'del Solar',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'gabriela.perez@colegio.edu.pe',
-        telefonoEstudiante: '942888902',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Carlos',
-        apellidosApoderado: 'Pérez',
-        telefonoApoderado: '991999013',
-        correoApoderado: 'carlos.perez.v@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Destacada jugadora histórica de vóley.',
-        fechaRegistro: '2026-06-05T08:30:00.000Z',
-        fechaActualizacion: '2026-06-05T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-97',
-        codigo: 'EST-2026-0097',
-        dni: '46789013',
-        nombres: 'Cecilia Tait',
-        apellidos: 'Villacorta',
-        nivel: 'Secundaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'cecilia.tait@colegio.edu.pe',
-        telefonoEstudiante: '953999013',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Ana',
-        apellidosApoderado: 'Villacorta',
-        telefonoApoderado: '902000124',
-        correoApoderado: 'ana.villacorta@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Zurda de oro, garra y liderazgo absoluto.',
-        fechaRegistro: '2026-06-06T09:30:00.000Z',
-        fechaActualizacion: '2026-06-06T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-98',
-        codigo: 'EST-2026-0098',
-        dni: '47890124',
-        nombres: 'Rosa García',
-        apellidos: 'Tigreros',
-        nivel: 'Secundaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'rosa.garcia@colegio.edu.pe',
-        telefonoEstudiante: '964000124',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Manuel',
-        apellidosApoderado: 'García',
-        telefonoApoderado: '913111235',
-        correoApoderado: 'manuel.garcia.r@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Armadora histórica de la selección de vóley.',
-        fechaRegistro: '2026-06-07T10:15:00.000Z',
-        fechaActualizacion: '2026-06-07T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-99',
-        codigo: 'EST-2026-0099',
-        dni: '48901235',
-        nombres: 'Gina Torrealva',
-        apellidos: 'Uceda',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'gina.torrealva@colegio.edu.pe',
-        telefonoEstudiante: '975111235',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Elena',
-        apellidosApoderado: 'Uceda',
-        telefonoApoderado: '924222346',
-        correoApoderado: 'elena.uceda@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Subcampeona olímpica con gran técnica.',
-        fechaRegistro: '2026-06-08T11:00:00.000Z',
-        fechaActualizacion: '2026-06-08T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-100',
-        codigo: 'EST-2026-0100',
-        dni: '49012346',
-        nombres: 'Denise Fajardo',
-        apellidos: 'Garate',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'denise.fajardo@colegio.edu.pe',
-        telefonoEstudiante: '986222346',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Jorge',
-        apellidosApoderado: 'Fajardo',
-        telefonoApoderado: '935333457',
-        correoApoderado: 'jorge.fajardo@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Agilidad y potencia en el ataque.',
-        fechaRegistro: '2026-06-09T12:00:00.000Z',
-        fechaActualizacion: '2026-06-09T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-101',
-        codigo: 'EST-2026-0101',
-        dni: '50123457',
-        nombres: 'Raúl Magallanes',
-        apellidos: 'Campos',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'raul.magallanes@colegio.edu.pe',
-        telefonoEstudiante: '997333458',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Juana',
-        apellidosApoderado: 'Campos',
-        telefonoApoderado: '946444569',
-        correoApoderado: 'juana.campos@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy curioso y alegre en clase.',
-        fechaRegistro: '2026-06-10T08:30:00.000Z',
-        fechaActualizacion: '2026-06-10T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-102',
-        codigo: 'EST-2026-0102',
-        dni: '51234568',
-        nombres: 'Susana Baca',
-        apellidos: 'De la Colina',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'susana.baca@colegio.edu.pe',
-        telefonoEstudiante: '908444569',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Ricardo',
-        apellidosApoderado: 'Baca',
-        telefonoApoderado: '957555680',
-        correoApoderado: 'ricardo.baca@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Hermosa voz y amor por la música afroperuana.',
-        fechaRegistro: '2026-06-11T09:15:00.000Z',
-        fechaActualizacion: '2026-06-11T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-103',
-        codigo: 'EST-2026-0103',
-        dni: '52345679',
-        nombres: 'Manuelcha Prado',
-        apellidos: 'Alarcón',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'manuelcha.prado@colegio.edu.pe',
-        telefonoEstudiante: '919555680',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Lucía',
-        apellidosApoderado: 'Alarcón',
-        telefonoApoderado: '968666791',
-        correoApoderado: 'lucia.alarcon@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Destacado intérprete de guitarra andina.',
-        fechaRegistro: '2026-06-12T10:00:00.000Z',
-        fechaActualizacion: '2026-06-12T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-104',
-        codigo: 'EST-2026-0104',
-        dni: '53456781',
-        nombres: 'Pelo D Ambrosio',
-        apellidos: 'Garay',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'pelo.dambrosio@colegio.edu.pe',
-        telefonoEstudiante: '920666791',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Pedro',
-        apellidosApoderado: 'D Ambrosio',
-        telefonoApoderado: '979777892',
-        correoApoderado: 'pedro.dambrosio@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Compositor de canciones escolares.',
-        fechaRegistro: '2026-06-13T11:00:00.000Z',
-        fechaActualizacion: '2026-06-13T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-105',
-        codigo: 'EST-2026-0105',
-        dni: '54567892',
-        nombres: 'William Luna',
-        apellidos: 'Puma',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'B',
-        correoEstudiante: 'william.luna@colegio.edu.pe',
-        telefonoEstudiante: '931777892',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Puma',
-        telefonoApoderado: '980888903',
-        correoApoderado: 'rosa.puma@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Interpretación emotiva de folclor andino.',
-        fechaRegistro: '2026-06-14T12:00:00.000Z',
-        fechaActualizacion: '2026-06-14T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-106',
-        codigo: 'EST-2026-0106',
-        dni: '55678903',
-        nombres: 'Dina Paucar',
-        apellidos: 'Huamán',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'C',
-        correoEstudiante: 'dina.paucar@colegio.edu.pe',
-        telefonoEstudiante: '942888903',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Vicente',
-        apellidosApoderado: 'Paucar',
-        telefonoApoderado: '991999014',
-        correoApoderado: 'vicente.paucar@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'La Diosa Hermosa del Amor, muy colaboradora.',
-        fechaRegistro: '2026-06-15T08:30:00.000Z',
-        fechaActualizacion: '2026-06-15T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-107',
-        codigo: 'EST-2026-0107',
-        dni: '56789014',
-        nombres: 'Sonia Morales',
-        apellidos: 'Quispe',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'sonia.morales@colegio.edu.pe',
-        telefonoEstudiante: '953999014',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Irene',
-        apellidosApoderado: 'Quispe',
-        telefonoApoderado: '902000125',
-        correoApoderado: 'irene.quispe@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Alegría y energía en las actuaciones artísticas.',
-        fechaRegistro: '2026-06-16T09:30:00.000Z',
-        fechaActualizacion: '2026-06-16T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-108',
-        codigo: 'EST-2026-0108',
-        dni: '57890125',
-        nombres: 'Abelardo Sánchez',
-        apellidos: 'León',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'B',
-        correoEstudiante: 'abelardo.sanchez@colegio.edu.pe',
-        telefonoEstudiante: '964000125',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Abelardo',
-        apellidosApoderado: 'Sánchez',
-        telefonoApoderado: '913111236',
-        correoApoderado: 'abelardo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Excelente rendimiento en aritmética.',
-        fechaRegistro: '2026-06-17T10:15:00.000Z',
-        fechaActualizacion: '2026-06-17T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-109',
-        codigo: 'EST-2026-0109',
-        dni: '58901236',
-        nombres: 'Renato Cisneros',
-        apellidos: 'Vinatea',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'C',
-        correoEstudiante: 'renato.cisneros@colegio.edu.pe',
-        telefonoEstudiante: '975111236',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Vinatea',
-        telefonoApoderado: '924222347',
-        correoApoderado: 'carmen.vinatea@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Habilidad destacada en composición literaria infantil.',
-        fechaRegistro: '2026-06-18T11:00:00.000Z',
-        fechaActualizacion: '2026-06-18T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-110',
-        codigo: 'EST-2026-0110',
-        dni: '59012347',
-        nombres: 'Santiago Roncagliolo',
-        apellidos: 'Loayza',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'santiago.roncagliolo@colegio.edu.pe',
-        telefonoEstudiante: '986222347',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Rafael',
-        apellidosApoderado: 'Roncagliolo',
-        telefonoApoderado: '935333458',
-        correoApoderado: 'rafael.roncagliolo@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Creativo para la invención de historias y cuentos.',
-        fechaRegistro: '2026-06-19T12:00:00.000Z',
-        fechaActualizacion: '2026-06-19T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-111',
-        codigo: 'EST-2026-0111',
-        dni: '60123458',
-        nombres: 'Jaime de Althaus',
-        apellidos: 'Guardia',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'jaime.dealthaus@colegio.edu.pe',
-        telefonoEstudiante: '997333459',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'María',
-        apellidosApoderado: 'Guardia',
-        telefonoApoderado: '946444570',
-        correoApoderado: 'maria.guardia@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy analítico y curioso en ciencias.',
-        fechaRegistro: '2026-06-20T08:30:00.000Z',
-        fechaActualizacion: '2026-06-20T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-112',
-        codigo: 'EST-2026-0112',
-        dni: '61234569',
-        nombres: 'Augusto Thorndike',
-        apellidos: 'Moreyra',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'C',
-        correoEstudiante: 'augusto.thorndike@colegio.edu.pe',
-        telefonoEstudiante: '908444570',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Diego',
-        apellidosApoderado: 'Thorndike',
-        telefonoApoderado: '957555681',
-        correoApoderado: 'diego.thorndike@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Atento y participativo en clase.',
-        fechaRegistro: '2026-06-21T09:15:00.000Z',
-        fechaActualizacion: '2026-06-21T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-113',
-        codigo: 'EST-2026-0113',
-        dni: '62345680',
-        nombres: 'Cláudia Cisneros',
-        apellidos: 'Mejía',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'claudia.cisneros@colegio.edu.pe',
-        telefonoEstudiante: '919555681',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Clara',
-        apellidosApoderado: 'Mejía',
-        telefonoApoderado: '968666792',
-        correoApoderado: 'clara.mejia@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Excelente lectura y expresión clara.',
-        fechaRegistro: '2026-06-22T10:00:00.000Z',
-        fechaActualizacion: '2026-06-22T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-114',
-        codigo: 'EST-2026-0114',
-        dni: '63456791',
-        nombres: 'Patricia del Río',
-        apellidos: 'Labarthe',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'patricia.delrio@colegio.edu.pe',
-        telefonoEstudiante: '920666792',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Enrique',
-        apellidosApoderado: 'del Río',
-        telefonoApoderado: '979777893',
-        correoApoderado: 'enrique.delrio@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Gran capacidad de argumentación y diálogo.',
-        fechaRegistro: '2026-06-23T11:00:00.000Z',
-        fechaActualizacion: '2026-06-23T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-115',
-        codigo: 'EST-2026-0115',
-        dni: '64567802',
-        nombres: 'Rosa María Palacios',
-        apellidos: 'Flórez',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'C',
-        correoEstudiante: 'rosamaria.palacios@colegio.edu.pe',
-        telefonoEstudiante: '931777893',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Flórez',
-        telefonoApoderado: '980888904',
-        correoApoderado: 'rosa.florez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder justa y defensora de las normas del colegio.',
-        fechaRegistro: '2026-06-24T12:00:00.000Z',
-        fechaActualizacion: '2026-06-24T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-116',
-        codigo: 'EST-2026-0116',
-        dni: '65678913',
-        nombres: 'Fernando Armas',
-        apellidos: 'Carlos',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'A',
-        correoEstudiante: 'fernando.armas@colegio.edu.pe',
-        telefonoEstudiante: '942888904',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Fernando',
-        apellidosApoderado: 'Armas',
-        telefonoApoderado: '991999015',
-        correoApoderado: 'fernando.armas@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Gran sentido del humor e imitación artística.',
-        fechaRegistro: '2026-06-25T08:30:00.000Z',
-        fechaActualizacion: '2026-06-25T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-117',
-        codigo: 'EST-2026-0117',
-        dni: '66789024',
-        nombres: 'Carlos Galdós',
-        apellidos: 'Cáceres',
-        nivel: 'Primaria',
-        grado: 6,
-        seccion: 'B',
-        correoEstudiante: 'carlos.galdos@colegio.edu.pe',
-        telefonoEstudiante: '953999015',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Cáceres',
-        telefonoApoderado: '902000126',
-        correoApoderado: 'carmen.caceres@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Dinámico, creativo y muy sociable.',
-        fechaRegistro: '2026-06-26T09:30:00.000Z',
-        fechaActualizacion: '2026-06-26T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-118',
-        codigo: 'EST-2026-0118',
-        dni: '67890135',
-        nombres: 'Adolfo Aguilar',
-        apellidos: 'Ortega',
-        nivel: 'Primaria',
-        grado: 5,
-        seccion: 'C',
-        correoEstudiante: 'adolfo.aguilar@colegio.edu.pe',
-        telefonoEstudiante: '964000126',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Adolfo',
-        apellidosApoderado: 'Aguilar',
-        telefonoApoderado: '913111237',
-        correoApoderado: 'adolfo.padre@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Animador en actividades deportivas y cívicas.',
-        fechaRegistro: '2026-06-27T10:15:00.000Z',
-        fechaActualizacion: '2026-06-27T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-119',
-        codigo: 'EST-2026-0119',
-        dni: '68901246',
-        nombres: 'Cristian Rivero',
-        apellidos: 'Schoster',
-        nivel: 'Primaria',
-        grado: 4,
-        seccion: 'A',
-        correoEstudiante: 'cristian.rivero@colegio.edu.pe',
-        telefonoEstudiante: '975111237',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Silvia',
-        apellidosApoderado: 'Schoster',
-        telefonoApoderado: '924222348',
-        correoApoderado: 'silvia.schoster@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy atento y colaborador en proyectos de aula.',
-        fechaRegistro: '2026-06-28T11:00:00.000Z',
-        fechaActualizacion: '2026-06-28T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-120',
-        codigo: 'EST-2026-0120',
-        dni: '69012357',
-        nombres: 'Karen Schwarz',
-        apellidos: 'Espinoza',
-        nivel: 'Primaria',
-        grado: 3,
-        seccion: 'B',
-        correoEstudiante: 'karen.schwarz@colegio.edu.pe',
-        telefonoEstudiante: '986222348',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Gerardo',
-        apellidosApoderado: 'Schwarz',
-        telefonoApoderado: '935333459',
-        correoApoderado: 'gerardo.schwarz@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacada participación en desfiles y escolta.',
-        fechaRegistro: '2026-06-29T12:00:00.000Z',
-        fechaActualizacion: '2026-06-29T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-121',
-        codigo: 'EST-2026-0121',
-        dni: '70123468',
-        nombres: 'Natalie Vértiz',
-        apellidos: 'González',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'natalie.vertiz@colegio.edu.pe',
-        telefonoEstudiante: '997333460',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Patricia',
-        apellidosApoderado: 'González',
-        telefonoApoderado: '946444571',
-        correoApoderado: 'patricia.gonzalez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy ordenada y aplicada en todas sus asignaturas.',
-        fechaRegistro: '2026-06-30T08:30:00.000Z',
-        fechaActualizacion: '2026-06-30T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-122',
-        codigo: 'EST-2026-0122',
-        dni: '71234579',
-        nombres: 'Yaco Eskenazi',
-        apellidos: 'Dabas',
-        nivel: 'Primaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'yaco.eskenazi@colegio.edu.pe',
-        telefonoEstudiante: '908444571',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Raúl',
-        apellidosApoderado: 'Eskenazi',
-        telefonoApoderado: '957555682',
-        correoApoderado: 'raul.eskenazi@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Entusiasta capitán en juegos recreativos.',
-        fechaRegistro: '2026-07-01T09:15:00.000Z',
-        fechaActualizacion: '2026-07-01T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-123',
-        codigo: 'EST-2026-0123',
-        dni: '72345680',
-        nombres: 'Nicola Porcella',
-        apellidos: 'Solimano',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'nicola.porcella@colegio.edu.pe',
-        telefonoEstudiante: '919555682',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Fiorella',
-        apellidosApoderado: 'Solimano',
-        telefonoApoderado: '968666793',
-        correoApoderado: 'fiorella.solimano@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy enérgico en los recreos.',
-        fechaRegistro: '2026-07-02T10:00:00.000Z',
-        fechaActualizacion: '2026-07-02T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-124',
-        codigo: 'EST-2026-0124',
-        dni: '73456791',
-        nombres: 'Angie Arizaga',
-        apellidos: 'Luque',
-        nivel: 'Primaria',
-        grado: 1,
-        seccion: 'C',
-        correoEstudiante: 'angie.arizaga@colegio.edu.pe',
-        telefonoEstudiante: '920666793',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Luis',
-        apellidosApoderado: 'Arizaga',
-        telefonoApoderado: '979777894',
-        correoApoderado: 'luis.arizaga@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Inicia con gran entusiasmo su etapa escolar.',
-        fechaRegistro: '2026-07-03T11:00:00.000Z',
-        fechaActualizacion: '2026-07-03T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-125',
-        codigo: 'EST-2026-0125',
-        dni: '74567802',
-        nombres: 'Mario Hart',
-        apellidos: 'Del Águila',
-        nivel: 'Secundaria',
-        grado: 3,
-        seccion: 'A',
-        correoEstudiante: 'mario.hart@colegio.edu.pe',
-        telefonoEstudiante: '931777894',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Marina',
-        apellidosApoderado: 'Del Águila',
-        telefonoApoderado: '980888905',
-        correoApoderado: 'marina.delaguila@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Apasionado por los karts y velocidad.',
-        fechaRegistro: '2026-07-04T12:00:00.000Z',
-        fechaActualizacion: '2026-07-04T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-126',
-        codigo: 'EST-2026-0126',
-        dni: '75612348',
-        nombres: 'El Zeein',
-        apellidos: 'Andrade',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'elzeein@colegio.edu.pe',
-        telefonoEstudiante: '911223344',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Eduardo',
-        apellidosApoderado: 'Andrade',
-        telefonoApoderado: '988776655',
-        correoApoderado: 'eduardo.andrade@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Rey del streaming y la reacción en el aula.',
-        fechaRegistro: '2026-07-05T08:30:00.000Z',
-        fechaActualizacion: '2026-07-05T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-127',
-        codigo: 'EST-2026-0127',
-        dni: '76723459',
-        nombres: 'Andynsane',
-        apellidos: 'Merino',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'andynsane@colegio.edu.pe',
-        telefonoEstudiante: '922334455',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Merino',
-        telefonoApoderado: '977665544',
-        correoApoderado: 'rosa.merino@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Creativo y crítico de contenido digital.',
-        fechaRegistro: '2026-07-06T09:15:00.000Z',
-        fechaActualizacion: '2026-07-06T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-128',
-        codigo: 'EST-2026-0128',
-        dni: '77834560',
-        nombres: 'Sideral',
-        apellidos: 'Sánchez',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'sideral@colegio.edu.pe',
-        telefonoEstudiante: '933445566',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Jesús',
-        apellidosApoderado: 'Sánchez',
-        telefonoApoderado: '966554433',
-        correoApoderado: 'jesus.sanchez@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Organizador de eventos benéficos y chocolatadas.',
-        fechaRegistro: '2026-07-07T10:40:00.000Z',
-        fechaActualizacion: '2026-07-07T10:40:00.000Z'
-    },
-    {
-        id: 'est-seed-129',
-        codigo: 'EST-2026-0129',
-        dni: '78945671',
-        nombres: 'Daiko',
-        apellidos: 'Vargas',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'daiko@colegio.edu.pe',
-        telefonoEstudiante: '944556677',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Carmen',
-        apellidosApoderado: 'Vargas',
-        telefonoApoderado: '955443322',
-        correoApoderado: 'carmen.vargas@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Apasionado por los videojuegos y eSports.',
-        fechaRegistro: '2026-07-08T11:20:00.000Z',
-        fechaActualizacion: '2026-07-08T11:20:00.000Z'
-    },
-    {
-        id: 'est-seed-130',
-        codigo: 'EST-2026-0130',
-        dni: '79056782',
-        nombres: 'DimeNacho',
-        apellidos: 'Ríos',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'dimenacho@colegio.edu.pe',
-        telefonoEstudiante: '955667788',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Ignacio',
-        apellidosApoderado: 'Ríos',
-        telefonoApoderado: '944332211',
-        correoApoderado: 'ignacio.rios@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Comentarista frecuente de cultura pop.',
-        fechaRegistro: '2026-07-09T14:10:00.000Z',
-        fechaActualizacion: '2026-07-09T14:10:00.000Z'
-    },
-    {
-        id: 'est-seed-131',
-        codigo: 'EST-2026-0131',
-        dni: '80167893',
-        nombres: 'Chikiplum',
-        apellidos: 'Espinoza',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'C',
-        correoEstudiante: 'chikiplum@colegio.edu.pe',
-        telefonoEstudiante: '966778899',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Milagros',
-        apellidosApoderado: 'Espinoza',
-        telefonoApoderado: '933221100',
-        correoApoderado: 'milagros.espinoza@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Destaca en los sketchs humorísticos del colegio.',
-        fechaRegistro: '2026-07-10T08:00:00.000Z',
-        fechaActualizacion: '2026-07-10T08:00:00.000Z'
-    },
-    {
-        id: 'est-seed-132',
-        codigo: 'EST-2026-0132',
-        dni: '81278904',
-        nombres: 'Mayra',
-        apellidos: 'Couto',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'mayra.couto@colegio.edu.pe',
-        telefonoEstudiante: '977889900',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Luis',
-        apellidosApoderado: 'Couto',
-        telefonoApoderado: '922110099',
-        correoApoderado: 'luis.couto@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Actriz juvenil y defensora de causas sociales.',
-        fechaRegistro: '2026-07-11T09:30:00.000Z',
-        fechaActualizacion: '2026-07-11T09:30:00.000Z'
-    },
-    {
-        id: 'est-seed-133',
-        codigo: 'EST-2026-0133',
-        dni: '82389015',
-        nombres: 'Andrés',
-        apellidos: 'Wiese',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'andres.wiese@colegio.edu.pe',
-        telefonoEstudiante: '988990011',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Magaly',
-        apellidosApoderado: 'Rios',
-        telefonoApoderado: '911009988',
-        correoApoderado: 'magaly.rios@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Popular entre los estudiantes, buen deportista.',
-        fechaRegistro: '2026-07-12T10:15:00.000Z',
-        fechaActualizacion: '2026-07-12T10:15:00.000Z'
-    },
-    {
-        id: 'est-seed-134',
-        codigo: 'EST-2026-0134',
-        dni: '83490126',
-        nombres: 'Nataniel',
-        apellidos: 'Sánchez',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'nataniel.sanchez@colegio.edu.pe',
-        telefonoEstudiante: '999001122',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Alberto',
-        apellidosApoderado: 'Sánchez',
-        telefonoApoderado: '900998877',
-        correoApoderado: 'alberto.sanchez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Destacada en baile y teatro escolar.',
-        fechaRegistro: '2026-07-13T11:00:00.000Z',
-        fechaActualizacion: '2026-07-13T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-135',
-        codigo: 'EST-2026-0135',
-        dni: '84501237',
-        nombres: 'Emilram',
-        apellidos: 'Cossio',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'emilram.cossio@colegio.edu.pe',
-        telefonoEstudiante: '900112233',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Elena',
-        apellidosApoderado: 'Cossio',
-        telefonoApoderado: '989887766',
-        correoApoderado: 'elena.cossio@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Participa en cine club y artes escénicas.',
-        fechaRegistro: '2026-07-14T12:00:00.000Z',
-        fechaActualizacion: '2026-07-14T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-136',
-        codigo: 'EST-2026-0136',
-        dni: '85612348',
-        nombres: 'Melania',
-        apellidos: 'Urbina',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'melania.urbina2@colegio.edu.pe',
-        telefonoEstudiante: '911223345',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Raúl',
-        apellidosApoderado: 'Urbina',
-        telefonoApoderado: '978776655',
-        correoApoderado: 'raul.urbina@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Excelente nivel en talleres de literatura.',
-        fechaRegistro: '2026-07-15T08:30:00.000Z',
-        fechaActualizacion: '2026-07-15T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-137',
-        codigo: 'EST-2026-0137',
-        dni: '86723459',
-        nombres: 'Pietro',
-        apellidos: 'Sibille',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'pietro.sibille2@colegio.edu.pe',
-        telefonoEstudiante: '922334456',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Juana',
-        apellidosApoderado: 'Vásquez',
-        telefonoApoderado: '967665544',
-        correoApoderado: 'juana.vasquez@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Interés marcado por el cine independiente.',
-        fechaRegistro: '2026-07-16T09:15:00.000Z',
-        fechaActualizacion: '2026-07-16T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-138',
-        codigo: 'EST-2026-0138',
-        dni: '87834560',
-        nombres: 'Stephanie',
-        apellidos: 'Cayo',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'stephanie.cayo2@colegio.edu.pe',
-        telefonoEstudiante: '933445567',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Mario',
-        apellidosApoderado: 'Cayo',
-        telefonoApoderado: '956554433',
-        correoApoderado: 'mario.cayo@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Cantante y actriz con gran proyección.',
-        fechaRegistro: '2026-07-17T10:00:00.000Z',
-        fechaActualizacion: '2026-07-17T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-139',
-        codigo: 'EST-2026-0139',
-        dni: '88945671',
-        nombres: 'Bruno',
-        apellidos: 'Ascenzo',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'bruno.ascenzo2@colegio.edu.pe',
-        telefonoEstudiante: '944556678',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Patricia',
-        apellidosApoderado: 'Calderón',
-        telefonoApoderado: '945443322',
-        correoApoderado: 'patricia.calderon@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Director novel de cortometrajes escolares.',
-        fechaRegistro: '2026-07-18T11:00:00.000Z',
-        fechaActualizacion: '2026-07-18T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-140',
-        codigo: 'EST-2026-0140',
-        dni: '89056782',
-        nombres: 'Jason',
-        apellidos: 'Day',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'jason.day2@colegio.edu.pe',
-        telefonoEstudiante: '955667789',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Rosa',
-        apellidosApoderado: 'Pérez',
-        telefonoApoderado: '934332211',
-        correoApoderado: 'rosa.perez2@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Orador elocuente en debates cinematográficos.',
-        fechaRegistro: '2026-07-19T12:00:00.000Z',
-        fechaActualizacion: '2026-07-19T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-141',
-        codigo: 'EST-2026-0141',
-        dni: '90167893',
-        nombres: 'Magaly',
-        apellidos: 'Solier',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'magaly.solier2@colegio.edu.pe',
-        telefonoEstudiante: '966778890',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Demetrio',
-        apellidosApoderado: 'Solier',
-        telefonoApoderado: '923221100',
-        correoApoderado: 'demetrio.solier2@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Protagonista de la obra teatral anual del colegio.',
-        fechaRegistro: '2026-07-20T08:30:00.000Z',
-        fechaActualizacion: '2026-07-20T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-142',
-        codigo: 'EST-2026-0142',
-        dni: '91278904',
-        nombres: 'Salvador',
-        apellidos: 'del Solar',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'C',
-        correoEstudiante: 'salvador.delsolar2@colegio.edu.pe',
-        telefonoEstudiante: '977889901',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Luisa',
-        apellidosApoderado: 'Labarthe',
-        telefonoApoderado: '912110099',
-        correoApoderado: 'luisa.labarthe2@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Líder en proyectos de liderazgo estudiantil.',
-        fechaRegistro: '2026-07-21T09:15:00.000Z',
-        fechaActualizacion: '2026-07-21T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-143',
-        codigo: 'EST-2026-0143',
-        dni: '92389015',
-        nombres: 'Milena',
-        apellidos: 'Warthon',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'milena.warthon@colegio.edu.pe',
-        telefonoEstudiante: '988990012',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Henry',
-        apellidosApoderado: 'Warthon',
-        telefonoApoderado: '901009988',
-        correoApoderado: 'henry.warthon@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Fusiona la música andina con el streaming actual.',
-        fechaRegistro: '2026-07-22T10:00:00.000Z',
-        fechaActualizacion: '2026-07-22T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-144',
-        codigo: 'EST-2026-0144',
-        dni: '93490126',
-        nombres: 'Flavia',
-        apellidos: 'Laos',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'flavia.laos@colegio.edu.pe',
-        telefonoEstudiante: '999001123',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Patricia',
-        apellidosApoderado: 'Urbina',
-        telefonoApoderado: '989887767',
-        correoApoderado: 'patricia.urbina@hotmail.com',
-        estado: 'Activo',
-        observaciones: 'Creadora de contenido y actriz juvenil.',
-        fechaRegistro: '2026-07-23T11:00:00.000Z',
-        fechaActualizacion: '2026-07-23T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-145',
-        codigo: 'EST-2026-0145',
-        dni: '94501237',
-        nombres: 'Luciana',
-        apellidos: 'Fuster',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'B',
-        correoEstudiante: 'luciana.fuster@colegio.edu.pe',
-        telefonoEstudiante: '900112234',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Víctor',
-        apellidosApoderado: 'Fuster',
-        telefonoApoderado: '978776656',
-        correoApoderado: 'victor.fuster@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Muy carismática en redes y proyectos escolares.',
-        fechaRegistro: '2026-07-24T12:00:00.000Z',
-        fechaActualizacion: '2026-07-24T12:00:00.000Z'
-    },
-    {
-        id: 'est-seed-146',
-        codigo: 'EST-2026-0146',
-        dni: '95612349',
-        nombres: 'Mauri',
-        apellidos: 'Stern',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'B',
-        correoEstudiante: 'mauri.stern@colegio.edu.pe',
-        telefonoEstudiante: '911223346',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Susana',
-        apellidosApoderado: 'Stern',
-        telefonoApoderado: '967665545',
-        correoApoderado: 'susana.stern@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Jurado exigente en los concursos de canto.',
-        fechaRegistro: '2026-07-25T08:30:00.000Z',
-        fechaActualizacion: '2026-07-25T08:30:00.000Z'
-    },
-    {
-        id: 'est-seed-147',
-        codigo: 'EST-2026-0147',
-        dni: '96723460',
-        nombres: 'Ricardo',
-        apellidos: 'Morán',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'C',
-        correoEstudiante: 'ricardo.moran@colegio.edu.pe',
-        telefonoEstudiante: '922334457',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Irene',
-        apellidosApoderado: 'Morán',
-        telefonoApoderado: '956554434',
-        correoApoderado: 'irene.moran@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Productor y director de teatro escolar.',
-        fechaRegistro: '2026-07-26T09:15:00.000Z',
-        fechaActualizacion: '2026-07-26T09:15:00.000Z'
-    },
-    {
-        id: 'est-seed-148',
-        codigo: 'EST-2026-0148',
-        dni: '97834571',
-        nombres: 'Johanna',
-        apellidos: 'San Miguel',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'C',
-        correoEstudiante: 'johanna.sanmiguel2@colegio.edu.pe',
-        telefonoEstudiante: '933445568',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Enrique',
-        apellidosApoderado: 'San Miguel',
-        telefonoApoderado: '945443323',
-        correoApoderado: 'enrique.sanmiguel@gmail.com',
-        estado: 'Activo',
-        observaciones: 'Voz potente y animación en competencias.',
-        fechaRegistro: '2026-07-27T10:00:00.000Z',
-        fechaActualizacion: '2026-07-27T10:00:00.000Z'
-    },
-    {
-        id: 'est-seed-149',
-        codigo: 'EST-2026-0149',
-        dni: '98945682',
-        nombres: 'Carlos',
-        apellidos: 'Alcántara',
-        nivel: 'Secundaria',
-        grado: 2,
-        seccion: 'A',
-        correoEstudiante: 'carlos.alcantara2@colegio.edu.pe',
-        telefonoEstudiante: '944556679',
-        parentescoApoderado: 'Madre',
-        nombresApoderado: 'Isabel',
-        apellidosApoderado: 'Barragán',
-        telefonoApoderado: '934332212',
-        correoApoderado: 'isabel.barragan2@gmail.com',
-        estado: 'Activo',
-        observaciones: 'El alma de la fiesta y taller de monólogos.',
-        fechaRegistro: '2026-07-28T11:00:00.000Z',
-        fechaActualizacion: '2026-07-28T11:00:00.000Z'
-    },
-    {
-        id: 'est-seed-150',
-        codigo: 'EST-2026-0150',
-        dni: '99056793',
-        nombres: 'Giovanni',
-        apellidos: 'Ciccia',
-        nivel: 'Secundaria',
-        grado: 1,
-        seccion: 'A',
-        correoEstudiante: 'giovanni.ciccia2@colegio.edu.pe',
-        telefonoEstudiante: '955667790',
-        parentescoApoderado: 'Padre',
-        nombresApoderado: 'Giovanni',
-        apellidosApoderado: 'Ciccia',
-        telefonoApoderado: '923221101',
-        correoApoderado: 'giovanni.padre@yahoo.com',
-        estado: 'Activo',
-        observaciones: 'Músico, actor y entusiasta de la cultura.',
-        fechaRegistro: '2026-07-29T12:00:00.000Z',
-        fechaActualizacion: '2026-07-29T12:00:00.000Z'
     }
 ];
+
+function construirDocumentosSemilla() {
+    const imgFumMateo = generarDocumentoEscaneadoPNGSegura(
+        'FICHA ÚNICA DE MATRÍCULA (FUM - 2026)',
+        'DOCUMENTO INTERNO | CÓDIGO: DOC-2026-0001',
+        [
+            'Código de Estudiante : EST-2026-0001',
+            'Alumno(a)            : Quispe Mendoza, Mateo Alejandro (DNI: 74859612)',
+            'Nivel y Aula         : Primaria - 4° Grado Sección "A"',
+            'Apoderado(a)         : Carmen Rosa Mendoza Salazar (Madre)',
+            'Estado de Matrícula  : MATRÍCULA RATIFICADA Y CONFORME'
+        ],
+        '#15803d'
+    );
+
+    const imgTrasladoValentina = generarDocumentoEscaneadoPNGSegura(
+        'RESOLUCIÓN Y CONSTANCIA DE TRASLADO EXTERNO',
+        'DOCUMENTO EXTERNO (TRASLADO) | CÓDIGO: DOC-2026-0002',
+        [
+            'Código de Estudiante : EST-2026-0002',
+            'Alumno(a)            : Rojas Huamán, Valentina Sofía (DNI: 75963214)',
+            'I.E. de Procedencia  : I.E. Nuestra Señora de Guadalupe (Cod. Mod. 0458912)',
+            'Nivel y Grado Destino: Secundaria - 3° Grado Sección "B"',
+            'Motivo               : Traslado Externo SIAGIE - Vacante Otorgada'
+        ],
+        '#1d4ed8'
+    );
+
+    const imgCertificadoDiego = generarDocumentoEscaneadoPNGSegura(
+        'CERTIFICADO OFICIAL DE ESTUDIOS Y NO ADEUDO',
+        'DOCUMENTO EXTERNO (TRASLADO) | CÓDIGO: DOC-2026-0003',
+        [
+            'Código de Estudiante : EST-2026-0005',
+            'Alumno(a)            : Paredes Torres, Diego Alonso (DNI: 79321654)',
+            'I.E. de Procedencia  : Colegio San Agustín',
+            'Grados Certificados  : 1° a 5° Grado de Nivel Primaria Aprobados',
+            'Verificación         : Validado por Mesa de Partes y Secretaría'
+        ],
+        '#7c3aed'
+    );
+
+    const imgDniSebastian = generarDocumentoEscaneadoPNGSegura(
+        'COPIA ESCANEADA DE DNI ESTUDIANTIL Y APODERADO',
+        'DOCUMENTO INTERNO DE EXPEDIENTE | CÓDIGO: DOC-2026-0004',
+        [
+            'Código de Estudiante : EST-2026-0003',
+            'Alumno(a)            : Vargas Castillo, Sebastián Gabriel',
+            'DNI Verificado       : 76123489 (Vigente)',
+            'Responsable Legal    : María Elena Castillo Vega',
+            'Archivo              : Legajo de 5° Grado "A" de Secundaria'
+        ],
+        '#0f766e'
+    );
+
+    return [
+        {
+            id: 'DOC-2026-0001',
+            codigoEstudiante: 'EST-2026-0001',
+            nombreEstudiante: 'Quispe Mendoza, Mateo Alejandro',
+            ambito: 'Interno',
+            tipoDocumento: 'Ficha Única de Matrícula (FUM)',
+            esTraslado: false,
+            colegioProcedencia: 'Propia Institución Educativa',
+            nombreArchivo: 'FUM_2026_Mateo_Quispe.png',
+            mimeType: 'image/png',
+            tamanoBytes: 42800,
+            dataUrl: imgFumMateo,
+            estadoVerificacion: 'Verificado',
+            observaciones: 'Firmado por la madre de familia en matrícula presencial.',
+            subidoPor: 'Lic. Ana María Vargas',
+            fechaSubida: '2026-03-02T08:35:00.000Z'
+        },
+        {
+            id: 'DOC-2026-0002',
+            codigoEstudiante: 'EST-2026-0002',
+            nombreEstudiante: 'Rojas Huamán, Valentina Sofía',
+            ambito: 'Externo',
+            tipoDocumento: 'Resolución de Traslado Externo (SIAGIE)',
+            esTraslado: true,
+            colegioProcedencia: 'I.E. Nuestra Señora de Guadalupe',
+            nombreArchivo: 'Resolucion_Traslado_Valentina_Rojas.png',
+            mimeType: 'image/png',
+            tamanoBytes: 51400,
+            dataUrl: imgTrasladoValentina,
+            estadoVerificacion: 'Verificado',
+            observaciones: 'Traslado externo procedente de otra I.E. con constancia de vacante.',
+            subidoPor: 'Téc. Carlos Mendoza',
+            fechaSubida: '2026-03-03T09:20:00.000Z'
+        },
+        {
+            id: 'DOC-2026-0003',
+            codigoEstudiante: 'EST-2026-0005',
+            nombreEstudiante: 'Paredes Torres, Diego Alonso',
+            ambito: 'Externo',
+            tipoDocumento: 'Certificado Oficial de Estudios (Traslado)',
+            esTraslado: true,
+            colegioProcedencia: 'Colegio San Agustín',
+            nombreArchivo: 'Certificado_Estudios_Diego_Paredes.jpg',
+            mimeType: 'image/png',
+            tamanoBytes: 48900,
+            dataUrl: imgCertificadoDiego,
+            estadoVerificacion: 'Verificado',
+            observaciones: 'Certificado visado por UGEL adjunto por traslado externo.',
+            subidoPor: 'Téc. Carlos Mendoza',
+            fechaSubida: '2026-03-06T14:18:00.000Z'
+        },
+        {
+            id: 'DOC-2026-0004',
+            codigoEstudiante: 'EST-2026-0003',
+            nombreEstudiante: 'Vargas Castillo, Sebastián Gabriel',
+            ambito: 'Interno',
+            tipoDocumento: 'DNI Escaneado (Estudiante y Apoderado)',
+            esTraslado: false,
+            colegioProcedencia: 'Propia Institución Educativa',
+            nombreArchivo: 'DNI_Escaneado_Sebastian_Vargas.png',
+            mimeType: 'image/png',
+            tamanoBytes: 39200,
+            dataUrl: imgDniSebastian,
+            estadoVerificacion: 'Verificado',
+            observaciones: 'Ambas caras legibles.',
+            subidoPor: 'Lic. Ana María Vargas',
+            fechaSubida: '2026-03-04T10:45:00.000Z'
+        }
+    ];
+}
+
+function generarDocumentoEscaneadoPNGSegura(titulo, subtitulo, lineasTexto, selloColor) {
+    if (typeof document === 'undefined') return '';
+    return generarDocumentoEscaneadoDemoPNG(titulo, subtitulo, lineasTexto, selloColor);
+}
 
 class BaseDatosEscolar {
     constructor() {
         this.estudiantes = [];
         this.correlativo = 5;
+        this.documentos = [];
+        this.correlativoDocs = 4;
+        this.archivosEnMemoria = new Map();
         this.inicializar();
     }
 
     inicializar() {
         try {
-            const guardado = localStorage.getItem(DB_STORAGE_KEY);
-            const corrGuardado = localStorage.getItem(DB_COUNTER_KEY);
+            const guardadoEst = typeof localStorage !== 'undefined' ? localStorage.getItem(DB_STORAGE_KEY) : null;
+            const corrGuardado = typeof localStorage !== 'undefined' ? localStorage.getItem(DB_COUNTER_KEY) : null;
+            const guardadoDocs = typeof localStorage !== 'undefined' ? localStorage.getItem(DB_DOCS_KEY) : null;
+            const corrDocsGuardado = typeof localStorage !== 'undefined' ? localStorage.getItem(DB_DOCS_COUNTER_KEY) : null;
 
-            if (guardado) {
-                this.estudiantes = JSON.parse(guardado);
+            if (guardadoEst) {
+                this.estudiantes = JSON.parse(guardadoEst);
                 this.correlativo = corrGuardado ? parseInt(corrGuardado, 10) : this.calcularMaximoCorrelativo();
             } else {
                 this.estudiantes = [...DATOS_SEMILLA];
                 this.correlativo = 5;
-                this.persistir();
             }
+
+            if (guardadoDocs) {
+                this.documentos = JSON.parse(guardadoDocs);
+                this.correlativoDocs = corrDocsGuardado ? parseInt(corrDocsGuardado, 10) : this.documentos.length;
+                // Si algún documento semilla no tenía dataUrl regenerarlo
+                for (const doc of this.documentos) {
+                    if (doc.dataUrl) {
+                        this.archivosEnMemoria.set(doc.id, doc.dataUrl);
+                    }
+                }
+            } else {
+                this.documentos = construirDocumentosSemilla();
+                this.correlativoDocs = 4;
+                for (const doc of this.documentos) {
+                    if (doc.dataUrl) {
+                        this.archivosEnMemoria.set(doc.id, doc.dataUrl);
+                    }
+                }
+            }
+
+            this.persistir();
         } catch (err) {
-            console.error('Error al leer localStorage:', err);
             this.estudiantes = [...DATOS_SEMILLA];
             this.correlativo = 5;
+            this.documentos = construirDocumentosSemilla();
+            this.correlativoDocs = 4;
         }
-        this.sincronizarIndexedDB();
+        this.cargarArchivosDesdeIndexedDB();
     }
 
+    // =========================================================================
+    // AUTENTICACIÓN Y SESIÓN ADMINISTRATIVA
+    // =========================================================================
+    obtenerUsuariosDemo() {
+        return USUARIOS_SISTEMA.map(u => ({
+            usuario: u.usuario,
+            clave: u.clave,
+            nombreCompleto: u.nombreCompleto,
+            cargo: u.cargo,
+            rol: u.rol
+        }));
+    }
+
+    iniciarSesion(usuario, clave) {
+        const uLimpio = (usuario || '').trim().toLowerCase();
+        const cLimpia = (clave || '').trim();
+
+        const cuenta = USUARIOS_SISTEMA.find(
+            u => u.usuario.toLowerCase() === uLimpio && u.clave === cLimpia
+        );
+
+        if (!cuenta) {
+            return { exito: false, mensaje: 'Usuario o contraseña incorrectos. Verifique sus credenciales administrativas.' };
+        }
+
+        const sesion = {
+            usuario: cuenta.usuario,
+            nombreCompleto: cuenta.nombreCompleto,
+            cargo: cuenta.cargo,
+            rol: cuenta.rol,
+            iniciales: cuenta.iniciales,
+            inicioSesion: new Date().toISOString()
+        };
+
+        try {
+            localStorage.setItem(DB_SESSION_KEY, JSON.stringify(sesion));
+        } catch (e) {}
+
+        return { exito: true, sesion };
+    }
+
+    obtenerSesionActual() {
+        try {
+            const raw = localStorage.getItem(DB_SESSION_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    cerrarSesion() {
+        try {
+            localStorage.removeItem(DB_SESSION_KEY);
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // PERSISTENCIA E INDEXEDDB (SOPORTE PARA PDF / IMÁGENES ESCANEADAS)
+    // =========================================================================
     calcularMaximoCorrelativo() {
         let max = 0;
         for (const est of this.estudiantes) {
             if (est.codigo) {
                 const partes = est.codigo.split('-');
                 const num = parseInt(partes[partes.length - 1], 10);
-                if (!isNaN(num) && num > max) {
-                    max = num;
-                }
+                if (!isNaN(num) && num > max) max = num;
             }
         }
         return max;
     }
 
     persistir() {
+        if (typeof localStorage === 'undefined') return;
         try {
             localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(this.estudiantes));
             localStorage.setItem(DB_COUNTER_KEY, String(this.correlativo));
-            this.sincronizarIndexedDB();
+            localStorage.setItem(DB_DOCS_COUNTER_KEY, String(this.correlativoDocs));
+
+            // Intentar guardar documentos con su dataUrl si cabe en localStorage; si excede cuota, guardar metadatos en localStorage y el binario en IndexedDB
+            try {
+                localStorage.setItem(DB_DOCS_KEY, JSON.stringify(this.documentos));
+            } catch (quotaErr) {
+                const docsLivianos = this.documentos.map(d => ({ ...d, dataUrl: '' }));
+                localStorage.setItem(DB_DOCS_KEY, JSON.stringify(docsLivianos));
+            }
         } catch (err) {
             console.error('Error al guardar en localStorage:', err);
         }
+        this.sincronizarIndexedDB();
     }
 
     sincronizarIndexedDB() {
-        if (!window.indexedDB) return;
+        if (typeof window === 'undefined' || !window.indexedDB) return;
         try {
             const request = indexedDB.open(IDB_NAME, IDB_VERSION);
             request.onupgradeneeded = (e) => {
                 const db = e.target.result;
-                if (!db.objectStoreNames.contains(IDB_STORE)) {
-                    db.createObjectStore(IDB_STORE, { keyPath: 'codigo' });
+                if (!db.objectStoreNames.contains(IDB_STORE_EST)) {
+                    db.createObjectStore(IDB_STORE_EST, { keyPath: 'codigo' });
+                }
+                if (!db.objectStoreNames.contains(IDB_STORE_DOCS)) {
+                    db.createObjectStore(IDB_STORE_DOCS, { keyPath: 'id' });
                 }
             };
             request.onsuccess = (e) => {
                 const db = e.target.result;
-                const tx = db.transaction(IDB_STORE, 'readwrite');
-                const store = tx.objectStore(IDB_STORE);
-                store.clear();
+                const tx = db.transaction([IDB_STORE_EST, IDB_STORE_DOCS], 'readwrite');
+                const storeEst = tx.objectStore(IDB_STORE_EST);
+                const storeDocs = tx.objectStore(IDB_STORE_DOCS);
+
+                storeEst.clear();
                 for (const est of this.estudiantes) {
-                    store.put(est);
+                    storeEst.put(est);
+                }
+
+                storeDocs.clear();
+                for (const doc of this.documentos) {
+                    const dataUrl = doc.dataUrl || this.archivosEnMemoria.get(doc.id) || '';
+                    storeDocs.put({ ...doc, dataUrl });
                 }
             };
-        } catch (e) {
-            // IndexedDB puede estar restringido en algunos entornos, localStorage sigue activo
-        }
+        } catch (e) {}
     }
 
-    /**
-     * Genera el próximo código único de estudiante (ej: EST-2026-0006)
-     * sin incrementar todavía el contador (para previsualización)
-     */
+    cargarArchivosDesdeIndexedDB() {
+        if (typeof window === 'undefined' || !window.indexedDB) return;
+        try {
+            const request = indexedDB.open(IDB_NAME, IDB_VERSION);
+            request.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(IDB_STORE_EST)) {
+                    db.createObjectStore(IDB_STORE_EST, { keyPath: 'codigo' });
+                }
+                if (!db.objectStoreNames.contains(IDB_STORE_DOCS)) {
+                    db.createObjectStore(IDB_STORE_DOCS, { keyPath: 'id' });
+                }
+            };
+            request.onsuccess = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(IDB_STORE_DOCS)) return;
+                const tx = db.transaction(IDB_STORE_DOCS, 'readonly');
+                const store = tx.objectStore(IDB_STORE_DOCS);
+                const getAll = store.getAll();
+                getAll.onsuccess = () => {
+                    const guardados = getAll.result || [];
+                    for (const item of guardados) {
+                        if (item.dataUrl) {
+                            this.archivosEnMemoria.set(item.id, item.dataUrl);
+                            const docLocal = this.documentos.find(d => d.id === item.id);
+                            if (docLocal && !docLocal.dataUrl) {
+                                docLocal.dataUrl = item.dataUrl;
+                            }
+                        }
+                    }
+                };
+            };
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // GESTIÓN DE ESTUDIANTES
+    // =========================================================================
     previsualizarSiguienteCodigo() {
         const anio = new Date().getFullYear();
         let siguiente = Math.max(this.correlativo, this.calcularMaximoCorrelativo()) + 1;
@@ -3270,10 +614,7 @@ class BaseDatosEscolar {
         return this.estudiantes.find(e => e.dni === limpio) || null;
     }
 
-    /**
-     * Registra un nuevo estudiante asignándole un código único automático
-     */
-    registrarEstudiante(datos) {
+    registrarEstudiante(datos, documentosAdjuntos = []) {
         const { codigo, numero } = this.previsualizarSiguienteCodigo();
         const ahora = new Date().toISOString();
 
@@ -3293,7 +634,9 @@ class BaseDatosEscolar {
             apellidosApoderado: this.formatearNombrePropio(datos.apellidosApoderado),
             telefonoApoderado: (datos.telefonoApoderado || '').trim(),
             correoApoderado: (datos.correoApoderado || '').trim().toLowerCase(),
-            estado: datos.estado || 'Activo',
+            estado: datos.estado || (datos.modalidadIngreso && datos.modalidadIngreso.includes('Traslado') ? 'Trasladado' : 'Activo'),
+            modalidadIngreso: datos.modalidadIngreso || 'Regular',
+            colegioProcedencia: (datos.colegioProcedencia || '').trim(),
             observaciones: (datos.observaciones || '').trim(),
             fechaRegistro: ahora,
             fechaActualizacion: ahora
@@ -3301,13 +644,33 @@ class BaseDatosEscolar {
 
         this.estudiantes.unshift(nuevoEstudiante);
         this.correlativo = numero;
+
+        // Registrar cada documento escaneado subido durante la matrícula
+        const sesion = this.obtenerSesionActual();
+        const usuarioSubida = sesion ? sesion.nombreCompleto : 'Secretaría Académica';
+
+        for (const doc of documentosAdjuntos) {
+            this.registrarDocumento({
+                codigoEstudiante: nuevoEstudiante.codigo,
+                nombreEstudiante: `${nuevoEstudiante.apellidos}, ${nuevoEstudiante.nombres}`,
+                ambito: doc.ambito || 'Interno',
+                tipoDocumento: doc.tipoDocumento || 'Documento de Matrícula',
+                esTraslado: Boolean(doc.esTraslado || doc.ambito === 'Externo'),
+                colegioProcedencia: doc.colegioProcedencia || nuevoEstudiante.colegioProcedencia || 'Propia Institución Educativa',
+                nombreArchivo: doc.nombreArchivo,
+                mimeType: doc.mimeType,
+                tamanoBytes: doc.tamanoBytes,
+                dataUrl: doc.dataUrl,
+                estadoVerificacion: 'Verificado',
+                observaciones: doc.observaciones || 'Subido durante el proceso de matrícula.',
+                subidoPor: usuarioSubida
+            }, false);
+        }
+
         this.persistir();
         return nuevoEstudiante;
     }
 
-    /**
-     * Actualiza o corrige los datos de un estudiante existente por su código
-     */
     actualizarEstudiante(codigoOriginal, datosActualizados) {
         const indice = this.estudiantes.findIndex(
             e => e.codigo.toUpperCase() === codigoOriginal.trim().toUpperCase()
@@ -3318,7 +681,6 @@ class BaseDatosEscolar {
 
         const actual = this.estudiantes[indice];
 
-        // Verificar que si cambia el DNI, no pertenezca a otro estudiante
         if (datosActualizados.dni && datosActualizados.dni.trim() !== actual.dni) {
             const duplicadoDni = this.estudiantes.find(
                 (e, idx) => idx !== indice && e.dni && e.dni === datosActualizados.dni.trim()
@@ -3356,6 +718,10 @@ class BaseDatosEscolar {
                 ? datosActualizados.correoApoderado.trim().toLowerCase()
                 : actual.correoApoderado,
             estado: datosActualizados.estado || actual.estado,
+            modalidadIngreso: datosActualizados.modalidadIngreso || actual.modalidadIngreso || 'Regular',
+            colegioProcedencia: datosActualizados.colegioProcedencia !== undefined
+                ? datosActualizados.colegioProcedencia.trim()
+                : (actual.colegioProcedencia || ''),
             observaciones: datosActualizados.observaciones !== undefined
                 ? datosActualizados.observaciones.trim()
                 : actual.observaciones,
@@ -3363,6 +729,15 @@ class BaseDatosEscolar {
         };
 
         this.estudiantes[indice] = actualizado;
+
+        // Actualizar nombre del estudiante en sus documentos asociados
+        const nuevoNombreCompleto = `${actualizado.apellidos}, ${actualizado.nombres}`;
+        for (const doc of this.documentos) {
+            if (doc.codigoEstudiante === actualizado.codigo) {
+                doc.nombreEstudiante = nuevoNombreCompleto;
+            }
+        }
+
         this.persistir();
         return actualizado;
     }
@@ -3372,6 +747,98 @@ class BaseDatosEscolar {
         const inicial = this.estudiantes.length;
         this.estudiantes = this.estudiantes.filter(e => e.codigo.toUpperCase() !== limpio);
         if (this.estudiantes.length !== inicial) {
+            this.documentos = this.documentos.filter(d => d.codigoEstudiante.toUpperCase() !== limpio);
+            this.persistir();
+            return true;
+        }
+        return false;
+    }
+
+    // =========================================================================
+    // GESTIÓN DE DOCUMENTOS ESCANEADOS (INTERNOS Y EXTERNOS / TRASLADOS)
+    // =========================================================================
+    obtenerTodosDocumentos() {
+        return this.documentos.map(d => ({
+            ...d,
+            dataUrl: d.dataUrl || this.archivosEnMemoria.get(d.id) || ''
+        }));
+    }
+
+    obtenerDocumentosPorEstudiante(codigoEstudiante) {
+        if (!codigoEstudiante) return [];
+        const limpio = codigoEstudiante.trim().toUpperCase();
+        return this.obtenerTodosDocumentos().filter(
+            d => (d.codigoEstudiante || '').toUpperCase() === limpio
+        );
+    }
+
+    buscarDocumentoPorId(idDoc) {
+        const doc = this.documentos.find(d => d.id === idDoc);
+        if (!doc) return null;
+        return {
+            ...doc,
+            dataUrl: doc.dataUrl || this.archivosEnMemoria.get(doc.id) || ''
+        };
+    }
+
+    registrarDocumento(datosDoc, guardarInmediatamente = true) {
+        const anio = new Date().getFullYear();
+        this.correlativoDocs = Math.max(this.correlativoDocs, this.documentos.length) + 1;
+        let idDoc = `DOC-${anio}-${String(this.correlativoDocs).padStart(4, '0')}`;
+        while (this.documentos.some(d => d.id === idDoc)) {
+            this.correlativoDocs++;
+            idDoc = `DOC-${anio}-${String(this.correlativoDocs).padStart(4, '0')}`;
+        }
+
+        const est = this.buscarPorCodigo(datosDoc.codigoEstudiante);
+        const nombreEst = est
+            ? `${est.apellidos}, ${est.nombres}`
+            : (datosDoc.nombreEstudiante || 'Estudiante General');
+
+        const sesion = this.obtenerSesionActual();
+        const nuevoDoc = {
+            id: idDoc,
+            codigoEstudiante: datosDoc.codigoEstudiante || 'GENERAL',
+            nombreEstudiante: nombreEst,
+            ambito: datosDoc.ambito === 'Externo' ? 'Externo' : 'Interno',
+            tipoDocumento: datosDoc.tipoDocumento || 'Ficha / Constancia',
+            esTraslado: Boolean(datosDoc.esTraslado),
+            colegioProcedencia: (datosDoc.colegioProcedencia || (datosDoc.ambito === 'Externo' ? 'Otra I.E.' : 'Propia Institución Educativa')).trim(),
+            nombreArchivo: datosDoc.nombreArchivo || 'documento_escaneado.pdf',
+            mimeType: datosDoc.mimeType || 'application/pdf',
+            tamanoBytes: Number(datosDoc.tamanoBytes) || 0,
+            dataUrl: datosDoc.dataUrl || '',
+            estadoVerificacion: datosDoc.estadoVerificacion || 'Verificado',
+            observaciones: (datosDoc.observaciones || '').trim(),
+            subidoPor: datosDoc.subidoPor || (sesion ? sesion.nombreCompleto : 'Administración'),
+            fechaSubida: new Date().toISOString()
+        };
+
+        if (nuevoDoc.dataUrl) {
+            this.archivosEnMemoria.set(nuevoDoc.id, nuevoDoc.dataUrl);
+        }
+
+        this.documentos.unshift(nuevoDoc);
+
+        if (guardarInmediatamente) {
+            this.persistir();
+        }
+        return nuevoDoc;
+    }
+
+    cambiarEstadoDocumento(idDoc, nuevoEstado) {
+        const doc = this.documentos.find(d => d.id === idDoc);
+        if (!doc) return null;
+        doc.estadoVerificacion = nuevoEstado;
+        this.persistir();
+        return doc;
+    }
+
+    eliminarDocumento(idDoc) {
+        const inicial = this.documentos.length;
+        this.documentos = this.documentos.filter(d => d.id !== idDoc);
+        this.archivosEnMemoria.delete(idDoc);
+        if (this.documentos.length !== inicial) {
             this.persistir();
             return true;
         }
@@ -3381,6 +848,12 @@ class BaseDatosEscolar {
     restaurarSemilla() {
         this.estudiantes = [...DATOS_SEMILLA];
         this.correlativo = 5;
+        this.documentos = construirDocumentosSemilla();
+        this.correlativoDocs = 4;
+        this.archivosEnMemoria.clear();
+        for (const doc of this.documentos) {
+            if (doc.dataUrl) this.archivosEnMemoria.set(doc.id, doc.dataUrl);
+        }
         this.persistir();
         return this.estudiantes;
     }
@@ -3388,6 +861,9 @@ class BaseDatosEscolar {
     vaciarBaseDeDatos() {
         this.estudiantes = [];
         this.correlativo = 0;
+        this.documentos = [];
+        this.correlativoDocs = 0;
+        this.archivosEnMemoria.clear();
         this.persistir();
     }
 
@@ -3433,6 +909,8 @@ class BaseDatosEscolar {
                     telefonoApoderado: (item.telefonoApoderado || item.contacto || '').trim(),
                     correoApoderado: (item.correoApoderado || '').trim().toLowerCase(),
                     estado: item.estado || 'Activo',
+                    modalidadIngreso: item.modalidadIngreso || 'Regular',
+                    colegioProcedencia: item.colegioProcedencia || '',
                     observaciones: (item.observaciones || '').trim(),
                     fechaRegistro: item.fechaRegistro || ahora,
                     fechaActualizacion: ahora
@@ -3467,7 +945,7 @@ const ValidadorEscolar = {
     },
 
     esDNIValido(dni) {
-        if (!dni || dni.trim() === '') return true; // Opcional si no se ingresa, pero si se ingresa debe tener 8 dígitos
+        if (!dni || dni.trim() === '') return true;
         return /^\d{8}$/.test(dni.trim());
     },
 
@@ -3480,6 +958,14 @@ const ValidadorEscolar = {
     esCorreoValido(correo) {
         if (!correo || correo.trim() === '') return false;
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim());
+    },
+
+    esArchivoEscaneadoValido(archivo) {
+        if (!archivo) return false;
+        const tiposPermitidos = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+        const ext = (archivo.name || '').split('.').pop().toLowerCase();
+        const extPermitidas = ['pdf', 'png', 'jpg', 'jpeg'];
+        return tiposPermitidos.includes(archivo.type) || extPermitidas.includes(ext);
     },
 
     obtenerGradosPorNivel(nivel) {

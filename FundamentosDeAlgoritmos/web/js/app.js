@@ -1,6 +1,6 @@
 /**
  * Controlador Principal de Interfaz Administrativa
- * SGE - Sistema de Gestión Escolar
+ * SGE - Sistema de Gestión Escolar (Login, Matrícula, Documentos Escaneados y Traslados)
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -10,16 +10,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let estudianteSeleccionadoEdicion = null;
     let estudianteActualModal = null;
+    let documentosEnColaMatricula = [];
+    let filtroAmbitoDocumentos = 'TODOS';
 
-    // Configuración de títulos por cada subapartado
     const TITULOS_MODULOS = {
         dashboard: {
             titulo: 'Panel Principal Administrativo',
-            subtitulo: 'Resumen general del padrón de estudiantes y accesos directos'
+            subtitulo: 'Resumen general del padrón de estudiantes, documentos y accesos directos'
         },
         registrar: {
-            titulo: 'Registrar Nuevo Estudiante',
-            subtitulo: 'Ficha de matrícula con generación automática de código único estudiantil'
+            titulo: 'Matricular Nuevo Estudiante',
+            subtitulo: 'Ficha de matrícula con código único autogenerado y carga de documentos escaneados (PDF, PNG, JPG, JPEG)'
         },
         buscar: {
             titulo: 'Directorio y Búsqueda de Estudiantes',
@@ -27,16 +28,78 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         corregir: {
             titulo: 'Corregir o Actualizar Datos de Estudiante',
-            subtitulo: 'Seleccione a un alumno para rectificar sus datos personales, aula o información del apoderado'
+            subtitulo: 'Seleccione a un alumno para rectificar sus datos personales, aula, traslado o apoderado'
+        },
+        documentos: {
+            titulo: 'Gestión de Documentos Internos, Externos y Traslados',
+            subtitulo: 'Repositorio digital de expedientes escaneados en PDF, PNG, JPG y JPEG (Matrícula, Certificados y Traslados SIAGIE)'
         },
         basedatos: {
             titulo: 'Base de Datos y Exportación a Excel',
-            subtitulo: 'Descargue el padrón en formato oficial Microsoft Excel (.xlsx) o gestione respaldos CSV'
+            subtitulo: 'Descargue el padrón y registro de documentos en formato oficial Microsoft Excel (.xlsx) o CSV'
         }
     };
 
     // =========================================================================
-    // 1. NAVEGACIÓN ENTRE SUBAPARTADOS
+    // 1. SISTEMA DE LOGIN Y CONTROL DE SESIÓN ADMINISTRATIVA
+    // =========================================================================
+    const loginScreen = document.getElementById('loginScreen');
+    const formLogin = document.getElementById('formLogin');
+    const loginUsername = document.getElementById('loginUsername');
+    const loginPassword = document.getElementById('loginPassword');
+    const loginErrorBox = document.getElementById('loginErrorBox');
+    const btnTogglePassword = document.getElementById('btnTogglePassword');
+
+    function verificarEstadoSesion() {
+        const sesion = db.obtenerSesionActual();
+        if (sesion) {
+            loginScreen.classList.add('hidden');
+            document.getElementById('sessionUserInitials').textContent = sesion.iniciales || 'AD';
+            document.getElementById('sessionUserName').textContent = sesion.nombreCompleto;
+            document.getElementById('sessionUserRole').textContent = sesion.cargo;
+        } else {
+            loginScreen.classList.remove('hidden');
+        }
+    }
+
+    // Botones de autocompletado rápido de cuentas administrativas en la pantalla de Login
+    document.querySelectorAll('.demo-acc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            loginUsername.value = btn.dataset.user;
+            loginPassword.value = btn.dataset.pass;
+            loginErrorBox.classList.add('hidden');
+            mostrarNotificacion(`Credenciales de "${btn.dataset.user}" cargadas. Presione Ingresar.`, 'info');
+        });
+    });
+
+    btnTogglePassword.addEventListener('click', () => {
+        const esPass = loginPassword.type === 'password';
+        loginPassword.type = esPass ? 'text' : 'password';
+        btnTogglePassword.textContent = esPass ? 'Ocultar' : 'Ver';
+    });
+
+    formLogin.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const res = db.iniciarSesion(loginUsername.value, loginPassword.value);
+        if (!res.exito) {
+            loginErrorBox.textContent = res.mensaje;
+            loginErrorBox.classList.remove('hidden');
+            return;
+        }
+        loginErrorBox.classList.add('hidden');
+        loginPassword.value = '';
+        verificarEstadoSesion();
+        mostrarNotificacion(`Bienvenido(a), ${res.sesion.nombreCompleto} (${res.sesion.cargo})`, 'success');
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+        db.cerrarSesion();
+        verificarEstadoSesion();
+        mostrarNotificacion('Sesión administrativa cerrada correctamente.', 'info');
+    });
+
+    // =========================================================================
+    // 2. NAVEGACIÓN ENTRE SUBAPARTADOS
     // =========================================================================
     function cambiarSubapartado(tabId, codigoPreseleccionado = null) {
         document.querySelectorAll('.nav-item').forEach(btn => {
@@ -51,19 +114,24 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('pageTitle').textContent = info.titulo;
         document.getElementById('pageSubtitle').textContent = info.subtitulo;
 
-        // Cerrar menú móvil si estaba abierto
         document.getElementById('sidebar').classList.remove('open');
 
-        // Refrescar vistas según el subapartado activo
         actualizarIndicadoresGlobales();
         if (tabId === 'dashboard') renderizarDashboard();
-        if (tabId === 'registrar') actualizarPrevisualizacionCodigo();
+        if (tabId === 'registrar') {
+            actualizarPrevisualizacionCodigo();
+            renderizarColaDocumentosMatricula();
+        }
         if (tabId === 'buscar') renderizarTablaBusqueda();
         if (tabId === 'corregir') {
             renderizarListaSelectorEdicion();
             if (codigoPreseleccionado) {
                 cargarEstudianteEnEditor(codigoPreseleccionado);
             }
+        }
+        if (tabId === 'documentos') {
+            poblarSelectorEstudiantesDocumentos(codigoPreseleccionado);
+            renderizarModuloDocumentos();
         }
     }
 
@@ -75,16 +143,12 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => cambiarSubapartado(btn.dataset.goto));
     });
 
-    document.getElementById('btnQuickRegister').addEventListener('click', () => {
-        cambiarSubapartado('registrar');
-    });
-
     document.getElementById('btnToggleMenu').addEventListener('click', () => {
         document.getElementById('sidebar').classList.toggle('open');
     });
 
     // =========================================================================
-    // 2. SELECTORES DINÁMICOS DE NIVEL, GRADO Y SECCIÓN
+    // 3. SELECTORES DINÁMICOS DE NIVEL, GRADO Y SECCIÓN
     // =========================================================================
     function poblarGradosYSecciones(selectNivel, selectGrado, selectSeccion, gradoHint = null, seccionHint = null) {
         const nivel = selectNivel.value;
@@ -139,18 +203,31 @@ document.addEventListener('DOMContentLoaded', () => {
         poblarGradosYSecciones(editNivel, editGrado, editSeccion);
     });
 
-    // Inicializar selectores del formulario de registro
     poblarGradosYSecciones(regNivel, regGrado, regSeccion, regGradoHint, regSeccionHint);
     poblarGradosYSecciones(editNivel, editGrado, editSeccion);
 
+    // Sincronizar modalidad de traslado en matrícula con el ámbito sugerido de documento
+    const regModalidad = document.getElementById('regModalidad');
+    const regDocAmbito = document.getElementById('regDocAmbito');
+    const regDocTipo = document.getElementById('regDocTipo');
+
+    regModalidad.addEventListener('change', () => {
+        if (regModalidad.value.includes('Traslado')) {
+            regDocAmbito.value = 'Externo';
+            regDocTipo.value = 'Resolución de Traslado Externo (SIAGIE)';
+        }
+    });
+
     // =========================================================================
-    // 3. INDICADORES Y PANEL PRINCIPAL (DASHBOARD)
+    // 4. INDICADORES Y PANEL PRINCIPAL (DASHBOARD)
     // =========================================================================
     function actualizarIndicadoresGlobales() {
         const todos = db.obtenerTodos();
+        const docs = db.obtenerTodosDocumentos();
         const { codigo } = db.previsualizarSiguienteCodigo();
 
         document.getElementById('navTotalBadge').textContent = todos.length;
+        document.getElementById('navDocsBadge').textContent = docs.length;
         document.getElementById('headerNextCode').textContent = codigo;
         document.getElementById('formPreviewCode').textContent = codigo;
     }
@@ -163,26 +240,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderizarDashboard() {
         const todos = db.obtenerTodos();
+        const docs = db.obtenerTodosDocumentos();
         const primaria = todos.filter(e => e.nivel === 'Primaria');
         const secundaria = todos.filter(e => e.nivel === 'Secundaria');
-
-        const aulasSet = new Set(todos.map(e => `${e.nivel}-${e.grado}-${e.seccion}`));
 
         document.getElementById('statTotal').textContent = todos.length;
         document.getElementById('statPrimaria').textContent = primaria.length;
         document.getElementById('statSecundaria').textContent = secundaria.length;
-        document.getElementById('statAulas').textContent = aulasSet.size;
+        document.getElementById('statDocumentos').textContent = docs.length;
 
-        // Renderizar últimos 5 estudiantes registrados
         const tbody = document.getElementById('dashboardRecentBody');
         const recientes = todos.slice(0, 5);
 
         if (recientes.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 24px; color:#64748b;">No hay estudiantes registrados todavía.</td></tr>`;
         } else {
-            tbody.innerHTML = recientes.map(e => `
+            tbody.innerHTML = recientes.map(e => {
+                const cantDocs = db.obtenerDocumentosPorEstudiante(e.codigo).length;
+                const esTraslado = (e.modalidadIngreso || '').includes('Traslado') || e.estado === 'Trasladado';
+                return `
                 <tr>
-                    <td><span class="code-chip">${escaparHtml(e.codigo)}</span></td>
+                    <td>
+                        <span class="code-chip">${escaparHtml(e.codigo)}</span>
+                        ${esTraslado ? '<div><span class="traslado-pill">🔄 Traslado</span></div>' : ''}
+                    </td>
                     <td>
                         <strong>${escaparHtml(e.apellidos)}, ${escaparHtml(e.nombres)}</strong>
                         <div style="font-size:0.78rem; color:#64748b;">${escaparHtml(e.correoEstudiante || 'Sin correo')}</div>
@@ -194,23 +275,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     </td>
                     <td>
                         <strong>${escaparHtml(e.nombresApoderado)} ${escaparHtml(e.apellidosApoderado)}</strong>
-                        <div style="font-size:0.76rem; color:#64748b;">${escaparHtml(e.parentescoApoderado || 'Apoderado')}</div>
+                        <div style="font-size:0.76rem; color:#64748b;">${escaparHtml(e.parentescoApoderado || 'Apoderado')} (${escaparHtml(e.telefonoApoderado || '-')})</div>
                     </td>
                     <td>
-                        <div style="font-size:0.8rem;"><strong>Est:</strong> ${escaparHtml(e.telefonoEstudiante || '-')}</div>
-                        <div style="font-size:0.8rem; color:#0f172a;"><strong>Apo:</strong> ${escaparHtml(e.telefonoApoderado || '-')}</div>
+                        <span class="ambito-badge ${cantDocs > 0 ? 'ambito-interno' : 'ambito-externo'}">
+                            📎 ${cantDocs} doc(s)
+                        </span>
                     </td>
                     <td>
                         <div class="table-actions">
-                            <button type="button" class="btn btn-outline btn-sm" data-ver-ficha="${escaparHtml(e.codigo)}">Ficha</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-ver-ficha="${escaparHtml(e.codigo)}">Ficha / Docs</button>
                             <button type="button" class="btn btn-primary btn-sm" data-ir-corregir="${escaparHtml(e.codigo)}">Corregir</button>
                         </div>
                     </td>
                 </tr>
-            `).join('');
+            `}).join('');
         }
 
-        // Renderizar barras de distribución por nivel y grado
         const total = Math.max(todos.length, 1);
         const contPrimaria = [1, 2, 3, 4, 5, 6].map(g => ({
             grado: `${g}° Primaria`,
@@ -255,7 +336,124 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // =========================================================================
-    // 4. REGISTRO DE ESTUDIANTE Y VALIDACIÓN AMIGABLE
+    // 5. SUBIDA DE DOCUMENTOS ESCANEADOS (PDF, PNG, JPG, JPEG) EN MATRÍCULA
+    // =========================================================================
+    const regDocFile = document.getElementById('regDocFile');
+    const regDropzone = document.getElementById('regDropzone');
+    const regStagedDocsList = document.getElementById('regStagedDocsList');
+
+    function leerArchivoComoDataURL(archivo) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+            reader.readAsDataURL(archivo);
+        });
+    }
+
+    async function agregarArchivosAColaMatricula(listaArchivos) {
+        if (!listaArchivos || listaArchivos.length === 0) return;
+
+        const ambitoElegido = document.getElementById('regDocAmbito').value;
+        const tipoElegido = document.getElementById('regDocTipo').value;
+        const colegioProc = document.getElementById('regColegioProcedencia').value.trim();
+
+        for (const archivo of Array.from(listaArchivos)) {
+            if (!validador.esArchivoEscaneadoValido(archivo)) {
+                mostrarNotificacion(`Formato no permitido (${archivo.name}). Solo se admiten PDF, PNG, JPG y JPEG.`, 'error');
+                continue;
+            }
+
+            try {
+                const dataUrl = await leerArchivoComoDataURL(archivo);
+                const ext = archivo.name.split('.').pop().toLowerCase();
+                const mimeType = archivo.type || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`);
+                const esTraslado = tipoElegido.toLowerCase().includes('traslado') ||
+                                   tipoElegido.toLowerCase().includes('certificado') ||
+                                   tipoElegido.toLowerCase().includes('vacante') ||
+                                   ambitoElegido === 'Externo';
+
+                documentosEnColaMatricula.push({
+                    tempId: 'tmp-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                    ambito: ambitoElegido,
+                    tipoDocumento: tipoElegido,
+                    esTraslado: esTraslado,
+                    colegioProcedencia: colegioProc || (ambitoElegido === 'Externo' ? 'I.E. Externa' : 'Propia Institución Educativa'),
+                    nombreArchivo: archivo.name,
+                    mimeType: mimeType,
+                    tamanoBytes: archivo.size,
+                    dataUrl: dataUrl
+                });
+            } catch (err) {
+                mostrarNotificacion(`Error al procesar ${archivo.name}.`, 'error');
+            }
+        }
+
+        regDocFile.value = '';
+        renderizarColaDocumentosMatricula();
+    }
+
+    regDocFile.addEventListener('change', (e) => {
+        agregarArchivosAColaMatricula(e.target.files);
+    });
+
+    regDropzone.addEventListener('click', () => regDocFile.click());
+
+    regDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        regDropzone.classList.add('dragover');
+    });
+
+    regDropzone.addEventListener('dragleave', () => {
+        regDropzone.classList.remove('dragover');
+    });
+
+    regDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        regDropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files) {
+            agregarArchivosAColaMatricula(e.dataTransfer.files);
+        }
+    });
+
+    function renderizarColaDocumentosMatricula() {
+        if (documentosEnColaMatricula.length === 0) {
+            regStagedDocsList.innerHTML = '';
+            return;
+        }
+
+        regStagedDocsList.innerHTML = documentosEnColaMatricula.map(doc => {
+            const esPdf = (doc.mimeType || '').includes('pdf') || doc.nombreArchivo.toLowerCase().endsWith('.pdf');
+            const kb = Math.max(1, Math.round((doc.tamanoBytes || 0) / 1024));
+            return `
+                <div class="staged-doc-item">
+                    <div class="staged-doc-left">
+                        <span class="doc-format-badge ${esPdf ? 'format-pdf' : 'format-img'}">
+                            ${esPdf ? 'PDF' : 'IMG'}
+                        </span>
+                        <div class="staged-doc-info">
+                            <strong>${escaparHtml(doc.nombreArchivo)}</strong>
+                            <small>${escaparHtml(doc.ambito)} • ${escaparHtml(doc.tipoDocumento)} (${kb} KB)</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-danger-outline btn-sm" data-quitar-cola="${doc.tempId}">
+                        Quitar
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    regStagedDocsList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quitar-cola]');
+        if (btn) {
+            documentosEnColaMatricula = documentosEnColaMatricula.filter(d => d.tempId !== btn.dataset.quitarCola);
+            renderizarColaDocumentosMatricula();
+        }
+    });
+
+    // =========================================================================
+    // 6. REGISTRO DE ESTUDIANTE Y VALIDACIÓN
     // =========================================================================
     const formRegistro = document.getElementById('formRegistroEstudiante');
 
@@ -336,6 +534,8 @@ document.addEventListener('DOMContentLoaded', () => {
             nivel: document.getElementById('regNivel').value,
             grado: document.getElementById('regGrado').value,
             seccion: document.getElementById('regSeccion').value,
+            modalidadIngreso: document.getElementById('regModalidad').value,
+            colegioProcedencia: document.getElementById('regColegioProcedencia').value,
             parentescoApoderado: document.getElementById('regParentesco').value,
             nombresApoderado: document.getElementById('regNombresApo').value,
             apellidosApoderado: document.getElementById('regApellidosApo').value,
@@ -346,17 +546,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!validarDatosFormulario(datos, 'reg')) return;
 
-        const creado = db.registrarEstudiante(datos);
+        const cantDocs = documentosEnColaMatricula.length;
+        const creado = db.registrarEstudiante(datos, documentosEnColaMatricula);
+
+        documentosEnColaMatricula = [];
         formRegistro.reset();
         poblarGradosYSecciones(regNivel, regGrado, regSeccion, regGradoHint, regSeccionHint);
+        renderizarColaDocumentosMatricula();
         actualizarIndicadoresGlobales();
 
-        mostrarNotificacion(`Estudiante registrado exitosamente con Código Único: ${creado.codigo}`, 'success');
+        mostrarNotificacion(
+            `Matrícula registrada con Código Único: ${creado.codigo} (${cantDocs} documento(s) escaneado(s) archivado(s)).`,
+            'success'
+        );
         abrirModalFichaEstudiante(creado.codigo, true);
     });
 
     document.getElementById('btnLimpiarRegistro').addEventListener('click', () => {
         limpiarErroresInputs('reg');
+        documentosEnColaMatricula = [];
+        renderizarColaDocumentosMatricula();
         setTimeout(() => {
             poblarGradosYSecciones(regNivel, regGrado, regSeccion, regGradoHint, regSeccionHint);
             actualizarPrevisualizacionCodigo();
@@ -364,7 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // =========================================================================
-    // 5. BÚSQUEDA Y FILTRADO AVANZADO
+    // 7. BÚSQUEDA Y FILTRADO AVANZADO DE ESTUDIANTES
     // =========================================================================
     function obtenerEstudiantesFiltrados() {
         const query = document.getElementById('searchQuery').value.trim().toLowerCase();
@@ -392,7 +601,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     e.apellidosApoderado,
                     `${e.nombresApoderado} ${e.apellidosApoderado}`,
                     e.telefonoApoderado,
-                    e.correoApoderado
+                    e.correoApoderado,
+                    e.colegioProcedencia
                 ].join(' ').toLowerCase();
 
                 if (!textoBusqueda.includes(query)) return false;
@@ -400,7 +610,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return true;
         });
 
-        // Aplicar ordenamiento
         if (orden === 'codigo') {
             lista.sort((a, b) => a.codigo.localeCompare(b.codigo));
         } else if (orden === 'apellidos') {
@@ -436,13 +645,22 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        tbody.innerHTML = filtrados.map(e => `
+        tbody.innerHTML = filtrados.map(e => {
+            const docsEst = db.obtenerDocumentosPorEstudiante(e.codigo);
+            const esTraslado = (e.modalidadIngreso || '').includes('Traslado') || e.estado === 'Trasladado';
+            return `
             <tr>
-                <td><span class="code-chip">${escaparHtml(e.codigo)}</span></td>
+                <td>
+                    <span class="code-chip">${escaparHtml(e.codigo)}</span>
+                    ${esTraslado ? '<div><span class="traslado-pill">🔄 Traslado</span></div>' : ''}
+                </td>
                 <td>${escaparHtml(e.dni || 'S/D')}</td>
                 <td>
                     <strong>${escaparHtml(e.apellidos)}, ${escaparHtml(e.nombres)}</strong>
-                    <div style="font-size:0.75rem; color:#64748b;">Estado: ${escaparHtml(e.estado || 'Activo')}</div>
+                    <div style="font-size:0.75rem; color:#64748b;">
+                        ${escaparHtml(e.modalidadIngreso || 'Regular')}
+                        ${e.colegioProcedencia ? ` • ${escaparHtml(e.colegioProcedencia)}` : ''}
+                    </div>
                 </td>
                 <td>
                     <span class="level-badge ${e.nivel === 'Primaria' ? 'level-primaria' : 'level-secundaria'}">
@@ -455,24 +673,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 </td>
                 <td>
                     <strong>${escaparHtml(e.nombresApoderado)} ${escaparHtml(e.apellidosApoderado)}</strong>
-                    <div style="font-size:0.76rem; color:#64748b;">Vínculo: ${escaparHtml(e.parentescoApoderado || 'Apoderado')}</div>
+                    <div style="font-size:0.76rem; color:#64748b;">${escaparHtml(e.parentescoApoderado)} • 📱 ${escaparHtml(e.telefonoApoderado)}</div>
                 </td>
                 <td>
-                    <strong>📱 ${escaparHtml(e.telefonoApoderado || '-')}</strong>
-                    <div style="font-size:0.75rem; color:#64748b;">${escaparHtml(e.correoApoderado || '')}</div>
+                    <span class="ambito-badge ${docsEst.length > 0 ? 'ambito-interno' : 'ambito-externo'}">
+                        📎 ${docsEst.length} archivo(s)
+                    </span>
                 </td>
                 <td>
                     <div class="table-actions">
                         <button type="button" class="btn btn-outline btn-sm" data-ver-ficha="${escaparHtml(e.codigo)}">
-                            Ver Ficha
+                            Ficha / Docs
                         </button>
                         <button type="button" class="btn btn-primary btn-sm" data-ir-corregir="${escaparHtml(e.codigo)}">
-                            Corregir Datos
+                            Corregir
                         </button>
                     </div>
                 </td>
             </tr>
-        `).join('');
+        `}).join('');
     }
 
     ['searchQuery', 'filterNivel', 'filterGrado', 'filterSeccion', 'filterOrden'].forEach(id => {
@@ -501,7 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // =========================================================================
-    // 6. SUBAPARTADO: CORREGIR / MODIFICAR DATOS DE ESTUDIANTE
+    // 8. SUBAPARTADO: CORREGIR / MODIFICAR DATOS DE ESTUDIANTE
     // =========================================================================
     const editSearchInput = document.getElementById('editSearchInput');
     const editStudentList = document.getElementById('editStudentList');
@@ -583,6 +802,9 @@ document.addEventListener('DOMContentLoaded', () => {
         editGrado.value = String(est.grado || 1);
         editSeccion.value = est.seccion || 'A';
 
+        document.getElementById('editModalidad').value = est.modalidadIngreso || 'Regular';
+        document.getElementById('editColegioProcedencia').value = est.colegioProcedencia || '';
+
         document.getElementById('editParentesco').value = est.parentescoApoderado || 'Apoderado / Tutor';
         document.getElementById('editNombresApo').value = est.nombresApoderado || '';
         document.getElementById('editApellidosApo').value = est.apellidosApoderado || '';
@@ -608,6 +830,8 @@ document.addEventListener('DOMContentLoaded', () => {
             nivel: document.getElementById('editNivel').value,
             grado: document.getElementById('editGrado').value,
             seccion: document.getElementById('editSeccion').value,
+            modalidadIngreso: document.getElementById('editModalidad').value,
+            colegioProcedencia: document.getElementById('editColegioProcedencia').value,
             parentescoApoderado: document.getElementById('editParentesco').value,
             nombresApoderado: document.getElementById('editNombresApo').value,
             apellidosApoderado: document.getElementById('editApellidosApo').value,
@@ -647,7 +871,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!est) return;
 
         const confirmar = window.confirm(
-            `¿Está seguro de eliminar el registro del estudiante ${est.nombres} ${est.apellidos} (${est.codigo})?\n\nEsta acción quitará al estudiante del padrón.`
+            `¿Está seguro de eliminar el registro del estudiante ${est.nombres} ${est.apellidos} (${est.codigo})?\n\nEsta acción quitará al estudiante y sus documentos del padrón.`
         );
         if (confirmar) {
             db.eliminarEstudiante(est.codigo);
@@ -661,7 +885,264 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // =========================================================================
-    // 7. MODAL DE FICHA DE MATRÍCULA E IMPRESIÓN
+    // 9. SUBAPARTADO: DOCUMENTOS INTERNOS, EXTERNOS Y TRASLADOS
+    // =========================================================================
+    const docSelectEstudiante = document.getElementById('docSelectEstudiante');
+    const docSelectAmbito = document.getElementById('docSelectAmbito');
+    const docSelectTipo = document.getElementById('docSelectTipo');
+    const docCheckTraslado = document.getElementById('docCheckTraslado');
+    const formSubirDocRepo = document.getElementById('formSubirDocumentoRepositorio');
+
+    function poblarSelectorEstudiantesDocumentos(codigoPreseleccionado = null) {
+        const todos = db.obtenerTodos();
+        if (todos.length === 0) {
+            docSelectEstudiante.innerHTML = `<option value="">-- Primero registre un estudiante --</option>`;
+            return;
+        }
+        docSelectEstudiante.innerHTML = todos
+            .map(e => `<option value="${escaparHtml(e.codigo)}">${escaparHtml(e.codigo)} - ${escaparHtml(e.apellidos)}, ${escaparHtml(e.nombres)} (${e.nivel} ${e.grado}°${e.seccion})</option>`)
+            .join('');
+
+        if (codigoPreseleccionado && db.buscarPorCodigo(codigoPreseleccionado)) {
+            docSelectEstudiante.value = codigoPreseleccionado;
+        }
+    }
+
+    docSelectTipo.addEventListener('change', () => {
+        const t = docSelectTipo.value.toLowerCase();
+        if (t.includes('traslado') || t.includes('vacante') || t.includes('origen') || t.includes('procedencia')) {
+            docSelectAmbito.value = 'Externo';
+            docCheckTraslado.checked = true;
+        }
+    });
+
+    docSelectAmbito.addEventListener('change', () => {
+        if (docSelectAmbito.value === 'Externo') {
+            docCheckTraslado.checked = true;
+        }
+    });
+
+    formSubirDocRepo.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const codigoEst = docSelectEstudiante.value;
+        const fileInput = document.getElementById('docInputArchivo');
+
+        if (!codigoEst) {
+            mostrarNotificacion('Seleccione un estudiante para asociar el documento.', 'error');
+            return;
+        }
+        if (!fileInput.files || fileInput.files.length === 0) {
+            mostrarNotificacion('Seleccione un archivo escaneado en formato PDF, PNG, JPG o JPEG.', 'error');
+            return;
+        }
+
+        const archivo = fileInput.files[0];
+        if (!validador.esArchivoEscaneadoValido(archivo)) {
+            mostrarNotificacion('Formato inválido. Solo se aceptan archivos PDF, PNG, JPG y JPEG.', 'error');
+            return;
+        }
+
+        try {
+            const dataUrl = await leerArchivoComoDataURL(archivo);
+            const ext = archivo.name.split('.').pop().toLowerCase();
+            const mimeType = archivo.type || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`);
+            const ambito = docSelectAmbito.value;
+            const tipoDoc = docSelectTipo.value;
+            const esTraslado = docCheckTraslado.checked || tipoDoc.toLowerCase().includes('traslado');
+            const procedencia = document.getElementById('docInputProcedencia').value.trim();
+
+            const nuevoDoc = db.registrarDocumento({
+                codigoEstudiante: codigoEst,
+                ambito: ambito,
+                tipoDocumento: tipoDoc,
+                esTraslado: esTraslado,
+                colegioProcedencia: procedencia || (ambito === 'Externo' ? 'Otra I.E.' : 'Propia Institución Educativa'),
+                nombreArchivo: archivo.name,
+                mimeType: mimeType,
+                tamanoBytes: archivo.size,
+                dataUrl: dataUrl,
+                observaciones: document.getElementById('docInputObservaciones').value
+            });
+
+            formSubirDocRepo.reset();
+            poblarSelectorEstudiantesDocumentos(codigoEst);
+            actualizarIndicadoresGlobales();
+            renderizarModuloDocumentos();
+            mostrarNotificacion(`Documento ${nuevoDoc.id} (${nuevoDoc.nombreArchivo}) digitalizado y archivado.`, 'success');
+        } catch (err) {
+            mostrarNotificacion('Error al leer el archivo escaneado.', 'error');
+        }
+    });
+
+    document.querySelectorAll('.scope-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.scope-tab').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            filtroAmbitoDocumentos = btn.dataset.docScope;
+            renderizarModuloDocumentos();
+        });
+    });
+
+    document.getElementById('docSearchInput').addEventListener('input', renderizarModuloDocumentos);
+    document.getElementById('docFormatFilter').addEventListener('change', renderizarModuloDocumentos);
+
+    function renderizarModuloDocumentos() {
+        const todosDocs = db.obtenerTodosDocumentos();
+        const internos = todosDocs.filter(d => d.ambito === 'Interno');
+        const externos = todosDocs.filter(d => d.ambito === 'Externo');
+        const traslados = todosDocs.filter(d => d.esTraslado);
+
+        document.getElementById('docStatTotal').textContent = todosDocs.length;
+        document.getElementById('docStatInternos').textContent = internos.length;
+        document.getElementById('docStatExternos').textContent = externos.length;
+        document.getElementById('docStatTraslados').textContent = traslados.length;
+
+        const query = document.getElementById('docSearchInput').value.trim().toLowerCase();
+        const formato = document.getElementById('docFormatFilter').value;
+
+        const filtrados = todosDocs.filter(d => {
+            if (filtroAmbitoDocumentos === 'Interno' && d.ambito !== 'Interno') return false;
+            if (filtroAmbitoDocumentos === 'Externo' && d.ambito !== 'Externo') return false;
+            if (filtroAmbitoDocumentos === 'TRASLADOS' && !d.esTraslado) return false;
+
+            const esPdf = (d.mimeType || '').includes('pdf') || (d.nombreArchivo || '').toLowerCase().endsWith('.pdf');
+            if (formato === 'PDF' && !esPdf) return false;
+            if (formato === 'IMAGEN' && esPdf) return false;
+
+            if (query) {
+                const texto = [
+                    d.id,
+                    d.codigoEstudiante,
+                    d.nombreEstudiante,
+                    d.tipoDocumento,
+                    d.colegioProcedencia,
+                    d.nombreArchivo,
+                    d.observaciones
+                ].join(' ').toLowerCase();
+                if (!texto.includes(query)) return false;
+            }
+            return true;
+        });
+
+        const tbody = document.getElementById('documentsTableBody');
+        if (filtrados.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8" style="text-align:center; padding: 34px; color:#64748b;">
+                        No se encontraron documentos escaneados con los filtros actuales.
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = filtrados.map(d => {
+            const esPdf = (d.mimeType || '').includes('pdf') || (d.nombreArchivo || '').toLowerCase().endsWith('.pdf');
+            return `
+                <tr>
+                    <td><span class="code-chip">${escaparHtml(d.id)}</span></td>
+                    <td>
+                        <strong>${escaparHtml(d.nombreEstudiante)}</strong>
+                        <div style="font-size:0.75rem; color:#1d4ed8; font-family:Consolas,monospace;">${escaparHtml(d.codigoEstudiante)}</div>
+                    </td>
+                    <td>
+                        <span class="ambito-badge ${d.ambito === 'Interno' ? 'ambito-interno' : 'ambito-externo'}">
+                            ${d.ambito === 'Interno' ? '🏛️ Interno' : '🌐 Externo'}
+                        </span>
+                        ${d.esTraslado ? '<div><span class="traslado-pill">🔄 Traslado Escolar</span></div>' : ''}
+                    </td>
+                    <td>
+                        <strong>${escaparHtml(d.tipoDocumento)}</strong>
+                        <div style="font-size:0.75rem; color:#64748b;">${escaparHtml(d.observaciones || '')}</div>
+                    </td>
+                    <td>${escaparHtml(d.colegioProcedencia || 'Propia I.E.')}</td>
+                    <td>
+                        <span class="doc-format-badge ${esPdf ? 'format-pdf' : 'format-img'}">${esPdf ? 'PDF' : 'PNG/JPG'}</span>
+                        <span style="font-size:0.82rem; margin-left:4px;">${escaparHtml(d.nombreArchivo)}</span>
+                    </td>
+                    <td>
+                        <span class="level-badge level-primaria">${escaparHtml(d.estadoVerificacion || 'Verificado')}</span>
+                    </td>
+                    <td>
+                        <div class="table-actions">
+                            <button type="button" class="btn btn-primary btn-sm" data-ver-doc="${escaparHtml(d.id)}">
+                                Ver Escaneo
+                            </button>
+                            <button type="button" class="btn btn-danger-outline btn-sm" data-eliminar-doc="${escaparHtml(d.id)}">
+                                ✕
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // =========================================================================
+    // 10. VISOR INTEGRADO DE DOCUMENTOS ESCANEADOS (PDF, PNG, JPG, JPEG)
+    // =========================================================================
+    const docViewerModal = document.getElementById('documentViewerModal');
+
+    function abrirVisorDocumento(idDoc) {
+        const doc = db.buscarDocumentoPorId(idDoc);
+        if (!doc) {
+            mostrarNotificacion('No se encontró el documento solicitado.', 'error');
+            return;
+        }
+
+        document.getElementById('viewerDocBadge').textContent =
+            `${doc.id} • DOCUMENTO ${doc.ambito.toUpperCase()} ${doc.esTraslado ? '(EXPEDIENTE DE TRASLADO)' : ''}`;
+        document.getElementById('viewerDocTitle').textContent = `${doc.tipoDocumento} — ${doc.nombreEstudiante}`;
+
+        const esPdf = (doc.mimeType || '').includes('pdf') || (doc.nombreArchivo || '').toLowerCase().endsWith('.pdf');
+        const viewerBody = document.getElementById('viewerDocBody');
+
+        let previewHtml = '';
+        if (!doc.dataUrl) {
+            previewHtml = `<div style="color:#fff; padding:40px; text-align:center;">Vista previa no disponible para este registro.</div>`;
+        } else if (esPdf) {
+            previewHtml = `<iframe src="${doc.dataUrl}" title="${escaparHtml(doc.nombreArchivo)}"></iframe>`;
+        } else {
+            previewHtml = `<img src="${doc.dataUrl}" alt="${escaparHtml(doc.nombreArchivo)}">`;
+        }
+
+        viewerBody.innerHTML = `
+            <div class="viewer-meta-bar">
+                <div><strong>Estudiante:</strong> ${escaparHtml(doc.nombreEstudiante)} (${escaparHtml(doc.codigoEstudiante)})</div>
+                <div><strong>Clasificación:</strong> ${escaparHtml(doc.ambito)} ${doc.esTraslado ? '• Traslado Escolar' : ''}</div>
+                <div><strong>I.E. Procedencia:</strong> ${escaparHtml(doc.colegioProcedencia || 'Propia I.E.')}</div>
+                <div><strong>Archivo:</strong> ${escaparHtml(doc.nombreArchivo)}</div>
+                <div><strong>Subido por:</strong> ${escaparHtml(doc.subidoPor || 'Administración')}</div>
+            </div>
+            <div class="viewer-canvas-box">
+                ${previewHtml}
+            </div>
+        `;
+
+        const btnDownload = document.getElementById('btnDownloadScannedDoc');
+        if (doc.dataUrl) {
+            btnDownload.href = doc.dataUrl;
+            btnDownload.download = doc.nombreArchivo || `${doc.id}.png`;
+            btnDownload.classList.remove('hidden');
+        } else {
+            btnDownload.classList.add('hidden');
+        }
+
+        docViewerModal.classList.remove('hidden');
+    }
+
+    document.getElementById('btnCloseDocViewer').addEventListener('click', () => {
+        docViewerModal.classList.add('hidden');
+    });
+    document.getElementById('btnCloseDocViewerFooter').addEventListener('click', () => {
+        docViewerModal.classList.add('hidden');
+    });
+    docViewerModal.addEventListener('click', (e) => {
+        if (e.target === docViewerModal) docViewerModal.classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 11. MODAL DE FICHA DE MATRÍCULA E IMPRESIÓN (CON DOCUMENTOS ADJUNTOS)
     // =========================================================================
     const studentModal = document.getElementById('studentModal');
 
@@ -670,9 +1151,29 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!est) return;
 
         estudianteActualModal = est.codigo;
+        const docsEst = db.obtenerDocumentosPorEstudiante(est.codigo);
+
         document.getElementById('modalStudentTitle').textContent = recienRegistrado
-            ? `¡Estudiante Registrado! Código: ${est.codigo}`
-            : `Ficha de Estudiante: ${est.codigo}`;
+            ? `¡Matrícula Completada! Código Único: ${est.codigo}`
+            : `Ficha Oficial de Matrícula: ${est.codigo}`;
+
+        const listaDocsHtml = docsEst.length === 0
+            ? `<div style="font-size:0.84rem; color:#64748b;">No tiene documentos escaneados adjuntos todavía.</div>`
+            : docsEst.map(d => {
+                const esPdf = (d.mimeType || '').includes('pdf') || (d.nombreArchivo || '').toLowerCase().endsWith('.pdf');
+                return `
+                    <div style="display:flex; align-items:center; justify-content:space-between; background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px; margin-top:6px;">
+                        <div>
+                            <span class="doc-format-badge ${esPdf ? 'format-pdf' : 'format-img'}">${esPdf ? 'PDF' : 'IMG'}</span>
+                            <strong style="font-size:0.85rem; margin-left:6px;">${escaparHtml(d.tipoDocumento)}</strong>
+                            <small style="color:#64748b; margin-left:6px;">(${escaparHtml(d.ambito)} - ${escaparHtml(d.nombreArchivo)})</small>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" data-ver-doc="${escaparHtml(d.id)}">
+                            Ver Escaneo
+                        </button>
+                    </div>
+                `;
+            }).join('');
 
         document.getElementById('modalStudentContent').innerHTML = `
             <div class="ficha-grid">
@@ -689,12 +1190,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     <strong>${escaparHtml(est.apellidos)}, ${escaparHtml(est.nombres)}</strong>
                 </div>
                 <div class="ficha-box">
-                    <span>Nivel Educativo</span>
-                    <strong>${escaparHtml(est.nivel)}</strong>
+                    <span>Nivel, Grado y Sección</span>
+                    <strong>${escaparHtml(est.nivel)} — ${est.grado}° Grado "${escaparHtml(est.seccion)}"</strong>
                 </div>
                 <div class="ficha-box">
-                    <span>Grado y Sección</span>
-                    <strong>${est.grado}° Grado - Sección "${escaparHtml(est.seccion)}"</strong>
+                    <span>Modalidad de Ingreso / Traslado</span>
+                    <strong>${escaparHtml(est.modalidadIngreso || 'Regular')} ${est.colegioProcedencia ? `(${escaparHtml(est.colegioProcedencia)})` : ''}</strong>
                 </div>
                 <div class="ficha-box">
                     <span>Correo Electrónico del Estudiante</span>
@@ -717,8 +1218,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <strong>${escaparHtml(est.correoApoderado || 'No registrado')}</strong>
                 </div>
                 <div class="ficha-box full">
-                    <span>Observaciones Administrativas y Estado</span>
-                    <strong>Estado: ${escaparHtml(est.estado || 'Activo')} | ${escaparHtml(est.observaciones || 'Sin observaciones adicionales.')}</strong>
+                    <span>Documentos Escaneados en su Expediente (${docsEst.length})</span>
+                    <div style="margin-top:6px;">${listaDocsHtml}</div>
                 </div>
             </div>
         `;
@@ -745,7 +1246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Delegación de eventos para botones "Ver Ficha" y "Corregir Datos" en cualquier tabla
+    // Delegación global de eventos para botones en tablas y modales
     document.body.addEventListener('click', (e) => {
         const btnFicha = e.target.closest('[data-ver-ficha]');
         if (btnFicha) {
@@ -755,11 +1256,27 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnCorregir = e.target.closest('[data-ir-corregir]');
         if (btnCorregir) {
             cambiarSubapartado('corregir', btnCorregir.dataset.irCorregir);
+            return;
+        }
+        const btnVerDoc = e.target.closest('[data-ver-doc]');
+        if (btnVerDoc) {
+            abrirVisorDocumento(btnVerDoc.dataset.verDoc);
+            return;
+        }
+        const btnEliminarDoc = e.target.closest('[data-eliminar-doc]');
+        if (btnEliminarDoc) {
+            const idDoc = btnEliminarDoc.dataset.eliminarDoc;
+            if (window.confirm(`¿Desea eliminar el documento digitalizado ${idDoc}?`)) {
+                db.eliminarDocumento(idDoc);
+                actualizarIndicadoresGlobales();
+                renderizarModuloDocumentos();
+                mostrarNotificacion(`Documento ${idDoc} eliminado.`, 'info');
+            }
         }
     });
 
     // =========================================================================
-    // 8. EXPORTACIÓN A EXCEL (.XLSX) Y GESTIÓN DE BASE DE DATOS
+    // 12. EXPORTACIÓN A EXCEL (.XLSX) Y GESTIÓN DE BASE DE DATOS
     // =========================================================================
     function descargarExcelGeneral() {
         const todos = db.obtenerTodos();
@@ -768,7 +1285,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         excel.exportarExcelXLSX(todos);
-        mostrarNotificacion(`Base de datos exportada a Excel (.xlsx) con ${todos.length} estudiantes.`, 'success');
+        mostrarNotificacion(`Base de datos y registro de documentos exportados a Excel (.xlsx).`, 'success');
     }
 
     document.getElementById('btnTopExportExcel').addEventListener('click', descargarExcelGeneral);
@@ -827,16 +1344,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('btnRestoreSeed').addEventListener('click', () => {
-        if (window.confirm('¿Desea restaurar los 5 estudiantes de demostración iniciales?')) {
+        if (window.confirm('¿Desea restaurar los estudiantes y documentos escaneados de demostración iniciales?')) {
             db.restaurarSemilla();
             actualizarIndicadoresGlobales();
             renderizarDashboard();
-            mostrarNotificacion('Datos de demostración restaurados correctamente.', 'success');
+            mostrarNotificacion('Datos y documentos de demostración restaurados correctamente.', 'success');
         }
     });
 
     document.getElementById('btnClearDatabase').addEventListener('click', () => {
-        if (window.confirm('¿Está seguro de vaciar toda la base de datos? Asegúrese de haber exportado su Excel antes.')) {
+        if (window.confirm('¿Está seguro de vaciar toda la base de datos y documentos? Asegúrese de haber exportado su Excel antes.')) {
             db.vaciarBaseDeDatos();
             actualizarIndicadoresGlobales();
             renderizarDashboard();
@@ -845,7 +1362,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // =========================================================================
-    // 9. UTILIDADES DE INTERFAZ Y NOTIFICACIONES
+    // 13. UTILIDADES DE INTERFAZ Y NOTIFICACIONES
     // =========================================================================
     function mostrarNotificacion(mensaje, tipo = 'info') {
         const container = document.getElementById('toastContainer');
@@ -870,6 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Inicialización al cargar la página
+    verificarEstadoSesion();
     actualizarIndicadoresGlobales();
     renderizarDashboard();
 });

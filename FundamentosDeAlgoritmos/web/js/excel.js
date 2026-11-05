@@ -5,9 +5,6 @@
  */
 
 const ExcelServicio = {
-    /**
-     * Tabla y cálculo CRC32 para empaquetado ZIP estándar (OpenXML .xlsx)
-     */
     _crcTable: null,
 
     _obtenerTablaCRC() {
@@ -33,9 +30,6 @@ const ExcelServicio = {
         return (crc ^ 0xFFFFFFFF) >>> 0;
     },
 
-    /**
-     * Empaqueta archivos en un contenedor ZIP válido en memoria (método STORE)
-     */
     _crearZip(archivos) {
         const encoder = new TextEncoder();
         const entradas = archivos.map(arch => {
@@ -62,53 +56,50 @@ const ExcelServicio = {
         let offsetLocal = 0;
         const offsets = [];
 
-        // 1. Local File Headers + Data
         for (const e of entradas) {
             offsets.push(offsetLocal);
-            view.setUint32(offsetLocal, 0x04034b50, true); // Local file header signature
-            view.setUint16(offsetLocal + 4, 20, true);     // Version needed to extract (2.0)
-            view.setUint16(offsetLocal + 6, 0x0800, true); // UTF-8 flag
-            view.setUint16(offsetLocal + 8, 0, true);      // Compression method (0 = Store)
-            view.setUint16(offsetLocal + 10, 0, true);     // Last mod time
-            view.setUint16(offsetLocal + 12, 0x5521, true);// Last mod date
-            view.setUint32(offsetLocal + 14, e.crc, true); // CRC-32
-            view.setUint32(offsetLocal + 18, e.datosBytes.length, true); // Compressed size
-            view.setUint32(offsetLocal + 22, e.datosBytes.length, true); // Uncompressed size
-            view.setUint16(offsetLocal + 26, e.nombreBytes.length, true); // File name length
-            view.setUint16(offsetLocal + 28, 0, true);     // Extra field length
+            view.setUint32(offsetLocal, 0x04034b50, true);
+            view.setUint16(offsetLocal + 4, 20, true);
+            view.setUint16(offsetLocal + 6, 0x0800, true);
+            view.setUint16(offsetLocal + 8, 0, true);
+            view.setUint16(offsetLocal + 10, 0, true);
+            view.setUint16(offsetLocal + 12, 0x5521, true);
+            view.setUint32(offsetLocal + 14, e.crc, true);
+            view.setUint32(offsetLocal + 18, e.datosBytes.length, true);
+            view.setUint32(offsetLocal + 22, e.datosBytes.length, true);
+            view.setUint16(offsetLocal + 26, e.nombreBytes.length, true);
+            view.setUint16(offsetLocal + 28, 0, true);
 
             u8.set(e.nombreBytes, offsetLocal + 30);
             u8.set(e.datosBytes, offsetLocal + 30 + e.nombreBytes.length);
             offsetLocal += 30 + e.nombreBytes.length + e.datosBytes.length;
         }
 
-        // 2. Central Directory
         let offsetCentral = offsetLocal;
         for (let i = 0; i < entradas.length; i++) {
             const e = entradas[i];
-            view.setUint32(offsetCentral, 0x02014b50, true); // Central directory signature
-            view.setUint16(offsetCentral + 4, 20, true);     // Version made by
-            view.setUint16(offsetCentral + 6, 20, true);     // Version needed
-            view.setUint16(offsetCentral + 8, 0x0800, true); // UTF-8 flag
-            view.setUint16(offsetCentral + 10, 0, true);     // Compression method
-            view.setUint16(offsetCentral + 12, 0, true);     // Mod time
-            view.setUint16(offsetCentral + 14, 0x5521, true);// Mod date
-            view.setUint32(offsetCentral + 16, e.crc, true); // CRC-32
+            view.setUint32(offsetCentral, 0x02014b50, true);
+            view.setUint16(offsetCentral + 4, 20, true);
+            view.setUint16(offsetCentral + 6, 20, true);
+            view.setUint16(offsetCentral + 8, 0x0800, true);
+            view.setUint16(offsetCentral + 10, 0, true);
+            view.setUint16(offsetCentral + 12, 0, true);
+            view.setUint16(offsetCentral + 14, 0x5521, true);
+            view.setUint32(offsetCentral + 16, e.crc, true);
             view.setUint32(offsetCentral + 20, e.datosBytes.length, true);
             view.setUint32(offsetCentral + 24, e.datosBytes.length, true);
             view.setUint16(offsetCentral + 28, e.nombreBytes.length, true);
-            view.setUint16(offsetCentral + 30, 0, true);     // Extra length
-            view.setUint16(offsetCentral + 32, 0, true);     // Comment length
-            view.setUint16(offsetCentral + 34, 0, true);     // Disk number
-            view.setUint16(offsetCentral + 36, 0, true);     // Internal attrs
-            view.setUint32(offsetCentral + 38, 0, true);     // External attrs
-            view.setUint32(offsetCentral + 42, offsets[i], true); // Relative offset
+            view.setUint16(offsetCentral + 30, 0, true);
+            view.setUint16(offsetCentral + 32, 0, true);
+            view.setUint16(offsetCentral + 34, 0, true);
+            view.setUint16(offsetCentral + 36, 0, true);
+            view.setUint32(offsetCentral + 38, 0, true);
+            view.setUint32(offsetCentral + 42, offsets[i], true);
 
             u8.set(e.nombreBytes, offsetCentral + 46);
             offsetCentral += 46 + e.nombreBytes.length;
         }
 
-        // 3. End of Central Directory Record
         view.setUint32(offsetCentral, 0x06054b50, true);
         view.setUint16(offsetCentral + 4, 0, true);
         view.setUint16(offsetCentral + 6, 0, true);
@@ -150,7 +141,6 @@ const ExcelServicio = {
         const ultimaCol = this._columnaExcel(encabezados.length - 1);
         let rowsXml = '';
 
-        // Fila 1: Título Institucional
         rowsXml += `<row r="1" ht="26" customHeight="1">`;
         rowsXml += `<c r="A1" s="1" t="inlineStr"><is><t>${this._escaparXml(tituloReporte)}</t></is></c>`;
         for (let c = 1; c < encabezados.length; c++) {
@@ -158,7 +148,6 @@ const ExcelServicio = {
         }
         rowsXml += `</row>`;
 
-        // Fila 2: Subtítulo y Fecha de generación
         rowsXml += `<row r="2" ht="18" customHeight="1">`;
         rowsXml += `<c r="A2" s="2" t="inlineStr"><is><t>${this._escaparXml(subtitulo)}</t></is></c>`;
         for (let c = 1; c < encabezados.length; c++) {
@@ -166,7 +155,6 @@ const ExcelServicio = {
         }
         rowsXml += `</row>`;
 
-        // Fila 4: Encabezados de Tabla
         rowsXml += `<row r="4" ht="22" customHeight="1">`;
         encabezados.forEach((enc, idxCol) => {
             const ref = `${this._columnaExcel(idxCol)}4`;
@@ -174,7 +162,6 @@ const ExcelServicio = {
         });
         rowsXml += `</row>`;
 
-        // Filas de Datos (desde la fila 5)
         filas.forEach((fila, idxFila) => {
             const numFila = idxFila + 5;
             const estiloBase = idxFila % 2 === 0 ? 4 : 5;
@@ -207,12 +194,13 @@ const ExcelServicio = {
     },
 
     /**
-     * Genera y descarga un archivo .xlsx nativo con hojas separadas:
+     * Genera y descarga un archivo .xlsx nativo con 4 hojas:
      * 1. Padrón General
      * 2. Nivel Primaria
      * 3. Nivel Secundaria
+     * 4. Documentos y Traslados
      */
-    exportarExcelXLSX(estudiantes, nombreArchivo = null) {
+    exportarExcelXLSX(estudiantes, nombreArchivo = null, documentos = null) {
         const fechaHoy = new Date().toLocaleDateString('es-PE', {
             year: 'numeric',
             month: '2-digit',
@@ -220,6 +208,8 @@ const ExcelServicio = {
             hour: '2-digit',
             minute: '2-digit'
         });
+
+        const listaDocs = documentos || (window.dbEscolar ? window.dbEscolar.obtenerTodosDocumentos() : []);
 
         const encabezados = [
             'CÓDIGO ESTUDIANTE',
@@ -237,12 +227,14 @@ const ExcelServicio = {
             'NOMBRES DEL APODERADO',
             'TELÉFONO APODERADO',
             'CORREO APODERADO',
+            'MODALIDAD / TRASLADO',
+            'I.E. DE PROCEDENCIA',
             'ESTADO',
             'OBSERVACIONES',
             'FECHA REGISTRO'
         ];
 
-        const anchos = [20, 13, 25, 25, 14, 10, 10, 12, 30, 18, 20, 25, 25, 18, 28, 13, 32, 18];
+        const anchos = [20, 13, 24, 24, 14, 10, 10, 12, 28, 17, 20, 24, 24, 17, 26, 24, 28, 14, 30, 16];
 
         const mapearFilas = (lista) => lista.map(e => [
             e.codigo || '',
@@ -260,6 +252,8 @@ const ExcelServicio = {
             e.nombresApoderado || '',
             e.telefonoApoderado || '',
             e.correoApoderado || 'No registrado',
+            e.modalidadIngreso || 'Regular',
+            e.colegioProcedencia || 'Propia I.E.',
             e.estado || 'Activo',
             e.observaciones || '-',
             e.fechaRegistro ? new Date(e.fechaRegistro).toLocaleDateString('es-PE') : '-'
@@ -292,6 +286,46 @@ const ExcelServicio = {
             anchos
         );
 
+        const encabezadosDocs = [
+            'CÓDIGO DOCUMENTO',
+            'CÓDIGO ESTUDIANTE',
+            'ESTUDIANTE',
+            'ÁMBITO (INTERNO/EXTERNO)',
+            'TIPO DE DOCUMENTO',
+            'ES TRASLADO',
+            'I.E. PROCEDENCIA / ORIGEN',
+            'ARCHIVO DIGITALIZADO',
+            'FORMATO',
+            'ESTADO VERIFICACIÓN',
+            'REGISTRADO POR',
+            'OBSERVACIONES',
+            'FECHA SUBIDA'
+        ];
+        const anchosDocs = [20, 20, 28, 22, 34, 15, 30, 32, 14, 20, 24, 34, 16];
+        const filasDocs = listaDocs.map(d => [
+            d.id || '',
+            d.codigoEstudiante || '',
+            d.nombreEstudiante || '',
+            d.ambito || 'Interno',
+            d.tipoDocumento || '',
+            d.esTraslado ? 'SÍ (Traslado)' : 'NO',
+            d.colegioProcedencia || 'Propia I.E.',
+            d.nombreArchivo || '',
+            (d.mimeType || '').includes('pdf') ? 'PDF' : 'IMAGEN (PNG/JPG)',
+            d.estadoVerificacion || 'Verificado',
+            d.subidoPor || 'Administración',
+            d.observaciones || '-',
+            d.fechaSubida ? new Date(d.fechaSubida).toLocaleDateString('es-PE') : '-'
+        ]);
+
+        const sheetDocumentos = this._construirHojaXml(
+            'INSTITUCIÓN EDUCATIVA - REGISTRO DE DOCUMENTOS INTERNOS, EXTERNOS Y TRASLADOS',
+            `Total de documentos digitalizados: ${listaDocs.length} | Generado el: ${fechaHoy}`,
+            encabezadosDocs,
+            filasDocs,
+            anchosDocs
+        );
+
         const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -300,6 +334,7 @@ const ExcelServicio = {
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`;
 
@@ -314,6 +349,7 @@ const ExcelServicio = {
     <sheet name="Padron General" sheetId="1" r:id="rId1"/>
     <sheet name="Primaria" sheetId="2" r:id="rId2"/>
     <sheet name="Secundaria" sheetId="3" r:id="rId3"/>
+    <sheet name="Documentos y Traslados" sheetId="4" r:id="rId4"/>
   </sheets>
 </workbook>`;
 
@@ -322,7 +358,8 @@ const ExcelServicio = {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
-  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>
+  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
         const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -382,7 +419,8 @@ const ExcelServicio = {
             { nombre: 'xl/styles.xml', contenido: stylesXml },
             { nombre: 'xl/worksheets/sheet1.xml', contenido: sheetGeneral },
             { nombre: 'xl/worksheets/sheet2.xml', contenido: sheetPrimaria },
-            { nombre: 'xl/worksheets/sheet3.xml', contenido: sheetSecundaria }
+            { nombre: 'xl/worksheets/sheet3.xml', contenido: sheetSecundaria },
+            { nombre: 'xl/worksheets/sheet4.xml', contenido: sheetDocumentos }
         ]);
 
         const fechaCorta = new Date().toISOString().slice(0, 10);
@@ -390,15 +428,12 @@ const ExcelServicio = {
         this._descargarBlob(blob, archivoFinal);
     },
 
-    /**
-     * Exporta toda la base de datos a CSV completo (compatible con Excel con soporte de tildes UTF-8 BOM)
-     */
     exportarCSVCompleto(estudiantes) {
         const encabezados = [
             'Codigo', 'DNI', 'Nombres', 'Apellidos', 'Nivel', 'Grado', 'Seccion',
             'CorreoEstudiante', 'TelefonoEstudiante', 'ParentescoApoderado',
             'NombresApoderado', 'ApellidosApoderado', 'TelefonoApoderado',
-            'CorreoApoderado', 'Estado', 'Observaciones'
+            'CorreoApoderado', 'ModalidadIngreso', 'ColegioProcedencia', 'Estado', 'Observaciones'
         ];
 
         const escaparCsv = (val) => {
@@ -423,6 +458,8 @@ const ExcelServicio = {
                 e.apellidosApoderado,
                 e.telefonoApoderado,
                 e.correoApoderado,
+                e.modalidadIngreso || 'Regular',
+                e.colegioProcedencia || '',
                 e.estado,
                 e.observaciones
             ].map(escaparCsv).join(','));
@@ -434,9 +471,6 @@ const ExcelServicio = {
         this._descargarBlob(blob, `Padron_Completo_IE_${fechaCorta}.csv`);
     },
 
-    /**
-     * Exporta en el formato exacto de estudiantes.csv del proyecto C# (DNI,Nombres,Apellidos,Nivel,Grado,Seccion,Contacto)
-     */
     exportarCSVCSharp(estudiantes) {
         const lineas = ['DNI,Nombres,Apellidos,Nivel,Grado,Seccion,Contacto'];
         for (const e of estudiantes) {
@@ -449,9 +483,6 @@ const ExcelServicio = {
         this._descargarBlob(blob, 'estudiantes.csv');
     },
 
-    /**
-     * Parsea un archivo CSV (tanto el formato completo web como el formato estudiantes.csv de C#)
-     */
     parsearCSV(texto) {
         const limpio = texto.replace(/^\uFEFF/, '').trim();
         const lineas = limpio.split(/\r?\n/).filter(l => l.trim().length > 0);
@@ -464,7 +495,6 @@ const ExcelServicio = {
             const valores = this._dividirLineaCSV(lineas[i]);
             if (valores.length < 4) continue;
 
-            // Detectar si es el formato de 7 columnas de C#: DNI,Nombres,Apellidos,Nivel,Grado,Seccion,Contacto
             if (cabeceras.length === 7 && cabeceras[0] === 'dni' && cabeceras[6] === 'contacto') {
                 registros.push({
                     dni: valores[0],
@@ -498,6 +528,8 @@ const ExcelServicio = {
                     apellidosApoderado: obj.apellidosapoderado || obj['apellidos del apoderado'] || '',
                     telefonoApoderado: obj.telefonoapoderado || obj['teléfono apoderado'] || obj.contacto || '',
                     correoApoderado: obj.correoapoderado || obj['correo apoderado'] || '',
+                    modalidadIngreso: obj.modalidadingreso || 'Regular',
+                    colegioProcedencia: obj.colegioprocedencia || '',
                     estado: obj.estado || 'Activo',
                     observaciones: obj.observaciones || ''
                 });

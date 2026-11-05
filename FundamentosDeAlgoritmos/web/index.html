@@ -3,11 +3,112 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SGE - Sistema de Gestión Escolar | Administración de Estudiantes</title>
+    <title>SGE - Sistema de Gestión Escolar | Administración, Matrícula y Documentos</title>
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-    <!-- Barra Lateral de Navegación Administrativa -->
+    <!-- ======================================================================
+         PANTALLA DE LOGIN ADMINISTRATIVO
+         ====================================================================== -->
+    <div class="login-overlay" id="loginScreen">
+        <div class="login-container">
+            <div class="login-brand-panel">
+                <div class="login-brand-badge">SISTEMA OFICIAL SGE 2026</div>
+                <div class="login-brand-header">
+                    <div class="brand-logo-lg">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                            <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1>Institución Educativa</h1>
+                        <p>Sistema Integrado de Matrícula, Padrón Estudiantil y Gestión Documentaria</p>
+                    </div>
+                </div>
+
+                <ul class="login-features-list">
+                    <li>
+                        <span class="lf-icon">✓</span>
+                        <div>
+                            <strong>Matrícula con Código Único Autogenerado</strong>
+                            <small>Registro de Primaria (1° a 6°) y Secundaria (1° a 5°) con datos del apoderado.</small>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="lf-icon">✓</span>
+                        <div>
+                            <strong>Digitalización de Documentos Escaneados</strong>
+                            <small>Carga y visor integrado de archivos en formato PDF, PNG, JPG y JPEG.</small>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="lf-icon">✓</span>
+                        <div>
+                            <strong>Control de Documentos Internos, Externos y Traslados</strong>
+                            <small>Seguimiento de certificados, resoluciones de traslado SIAGIE y exportación a Excel (.xlsx).</small>
+                        </div>
+                    </li>
+                </ul>
+
+                <div class="login-demo-accounts">
+                    <span class="demo-accounts-title">CUENTAS ADMINISTRATIVAS DE ACCESO RÁPIDO (CLIC PARA AUTOCOMPLETAR):</span>
+                    <div class="demo-account-buttons">
+                        <button type="button" class="demo-acc-btn" data-user="admin" data-pass="admin123">
+                            <strong>Dirección General</strong>
+                            <span>Usuario: <code>admin</code> | Clave: <code>admin123</code></span>
+                        </button>
+                        <button type="button" class="demo-acc-btn" data-user="secretaria" data-pass="colegio2026">
+                            <strong>Secretaría de Matrícula</strong>
+                            <span>Usuario: <code>secretaria</code> | Clave: <code>colegio2026</code></span>
+                        </button>
+                        <button type="button" class="demo-acc-btn" data-user="tramites" data-pass="documentos2026">
+                            <strong>Mesa de Partes y Traslados</strong>
+                            <span>Usuario: <code>tramites</code> | Clave: <code>documentos2026</code></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="login-form-panel">
+                <div class="login-form-header">
+                    <h2>Iniciar Sesión</h2>
+                    <p>Ingrese sus credenciales administrativas para acceder al portal escolar.</p>
+                </div>
+
+                <div class="login-error-alert hidden" id="loginErrorBox"></div>
+
+                <form id="formLogin" novalidate>
+                    <div class="form-group">
+                        <label for="loginUsername">Usuario Administrativo</label>
+                        <input type="text" id="loginUsername" placeholder="Ej. admin o secretaria" required autocomplete="username">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 14px;">
+                        <label for="loginPassword">Contraseña</label>
+                        <div class="password-input-wrapper">
+                            <input type="password" id="loginPassword" placeholder="Ingrese su contraseña" required autocomplete="current-password">
+                            <button type="button" class="btn-toggle-pass" id="btnTogglePassword" title="Mostrar u ocultar contraseña">
+                                Ver
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg full-width" style="margin-top: 22px;">
+                        Ingresar al Sistema Escolar →
+                    </button>
+                </form>
+
+                <div class="login-footer-note">
+                    <span>🔒 Acceso exclusivo para personal administrativo autorizado de la institución.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         BARRA LATERAL DE NAVEGACIÓN ADMINISTRATIVA
+         ====================================================================== -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
             <div class="brand-logo" aria-hidden="true">
@@ -41,7 +142,7 @@
                     <line x1="19" y1="8" x2="19" y2="14"/>
                     <line x1="22" y1="11" x2="16" y2="11"/>
                 </svg>
-                <span>Registrar Estudiante</span>
+                <span>Matricular Estudiante</span>
             </button>
 
             <button type="button" class="nav-item" data-tab="buscar">
@@ -61,6 +162,17 @@
                 <span>Corregir Datos</span>
             </button>
 
+            <button type="button" class="nav-item" data-tab="documentos">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                </svg>
+                <span>Documentos y Traslados</span>
+                <span class="nav-badge" id="navDocsBadge">0</span>
+            </button>
+
             <button type="button" class="nav-item" data-tab="basedatos">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <ellipse cx="12" cy="5" rx="9" ry="3"/>
@@ -77,7 +189,7 @@
                     <span class="status-dot"></span>
                     <strong>Base de Datos Activa</strong>
                 </div>
-                <p>Guardado automático local e instantáneo.</p>
+                <p>Padrón y documentos digitalizados sincronizados.</p>
                 <button type="button" class="btn-sidebar-excel" id="btnSidebarExportExcel">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -90,9 +202,11 @@
         </div>
     </aside>
 
-    <!-- Contenedor Principal -->
+    <!-- ======================================================================
+         CONTENEDOR PRINCIPAL
+         ====================================================================== -->
     <div class="main-wrapper">
-        <!-- Encabezado Superior -->
+        <!-- Encabezado Superior con Usuario Logueado -->
         <header class="topbar">
             <div class="topbar-left">
                 <button type="button" class="mobile-menu-btn" id="btnToggleMenu" aria-label="Abrir menú">
@@ -113,6 +227,7 @@
                     <span class="pill-label">Próximo Código:</span>
                     <strong id="headerNextCode">EST-2026-0006</strong>
                 </div>
+
                 <button type="button" class="btn btn-excel" id="btnTopExportExcel">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -120,11 +235,20 @@
                         <line x1="8" y1="13" x2="16" y2="17"/>
                         <line x1="16" y1="13" x2="8" y2="17"/>
                     </svg>
-                    <span>Descargar Excel (.xlsx)</span>
+                    <span>Excel (.xlsx)</span>
                 </button>
-                <button type="button" class="btn btn-primary" id="btnQuickRegister">
-                    + Nuevo Estudiante
-                </button>
+
+                <!-- Perfil de Usuario Conectado y Cerrar Sesión -->
+                <div class="user-session-Chip">
+                    <div class="user-avatar" id="sessionUserInitials">RS</div>
+                    <div class="user-session-info">
+                        <strong id="sessionUserName">Lic. Roberto Sánchez</strong>
+                        <span id="sessionUserRole">Director Administrativo</span>
+                    </div>
+                    <button type="button" class="btn-logout" id="btnLogout" title="Cerrar sesión administrativa">
+                        Salir
+                    </button>
+                </div>
             </div>
         </header>
 
@@ -135,7 +259,6 @@
                  SUBAPARTADO 1: PANEL PRINCIPAL (DASHBOARD)
                  ========================================== -->
             <section class="tab-panel active" id="tab-dashboard">
-                <!-- Tarjetas de Resumen -->
                 <div class="stats-grid">
                     <article class="stat-card stat-blue">
                         <div class="stat-icon">
@@ -149,7 +272,7 @@
                         <div class="stat-info">
                             <span class="stat-label">Total de Estudiantes</span>
                             <h3 class="stat-value" id="statTotal">0</h3>
-                            <span class="stat-meta">Registrados en la base de datos</span>
+                            <span class="stat-meta">Registrados en el padrón</span>
                         </div>
                     </article>
 
@@ -184,16 +307,14 @@
                     <article class="stat-card stat-amber">
                         <div class="stat-icon">
                             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                                <line x1="16" y1="2" x2="16" y2="6"/>
-                                <line x1="8" y1="2" x2="8" y2="6"/>
-                                <line x1="3" y1="10" x2="21" y2="10"/>
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
                             </svg>
                         </div>
                         <div class="stat-info">
-                            <span class="stat-label">Aulas con Alumnos</span>
-                            <h3 class="stat-value" id="statAulas">0</h3>
-                            <span class="stat-meta">Secciones activas en el año</span>
+                            <span class="stat-label">Docs. y Traslados</span>
+                            <h3 class="stat-value" id="statDocumentos">0</h3>
+                            <span class="stat-meta">PDF, PNG y JPG digitalizados</span>
                         </div>
                     </article>
                 </div>
@@ -209,7 +330,7 @@
                             <span class="qb-icon qb-blue">+</span>
                             <div>
                                 <strong>Matricular Estudiante</strong>
-                                <small>Genera código único automático</small>
+                                <small>Código único + Subir PDF/PNG/JPG</small>
                             </div>
                         </button>
                         <button type="button" class="quick-card-btn" data-goto="buscar">
@@ -219,11 +340,11 @@
                                 <small>Por código, nombre, grado o sección</small>
                             </div>
                         </button>
-                        <button type="button" class="quick-card-btn" data-goto="corregir">
-                            <span class="qb-icon qb-amber">✎</span>
+                        <button type="button" class="quick-card-btn" data-goto="documentos">
+                            <span class="qb-icon qb-amber">📄</span>
                             <div>
-                                <strong>Corregir Datos</strong>
-                                <small>Modificar alumno o apoderado</small>
+                                <strong>Documentos y Traslados</strong>
+                                <small>Internos, externos y certificados</small>
                             </div>
                         </button>
                     </div>
@@ -234,7 +355,7 @@
                     <div class="card">
                         <div class="card-header">
                             <div>
-                                <h3>Últimos Estudiantes Registrados</h3>
+                                <h3>Últimos Estudiantes Matriculados</h3>
                                 <p>Registros más recientes ingresados al sistema</p>
                             </div>
                             <button type="button" class="btn btn-outline btn-sm" data-goto="buscar">
@@ -249,13 +370,11 @@
                                         <th>Estudiante</th>
                                         <th>Nivel y Aula</th>
                                         <th>Apoderado / Padre / Madre</th>
-                                        <th>Teléfonos</th>
+                                        <th>Expediente</th>
                                         <th>Acción</th>
                                     </tr>
                                 </thead>
-                                <tbody id="dashboardRecentBody">
-                                    <!-- Renderizado dinámico -->
-                                </tbody>
+                                <tbody id="dashboardRecentBody"></tbody>
                             </table>
                         </div>
                     </div>
@@ -267,15 +386,13 @@
                                 <p>Distribución actual del alumnado</p>
                             </div>
                         </div>
-                        <div class="level-distribution" id="levelDistributionContainer">
-                            <!-- Renderizado dinámico -->
-                        </div>
+                        <div class="level-distribution" id="levelDistributionContainer"></div>
                     </div>
                 </div>
             </section>
 
             <!-- ==========================================
-                 SUBAPARTADO 2: REGISTRAR ESTUDIANTE
+                 SUBAPARTADO 2: REGISTRAR ESTUDIANTE + SUBIR ESCANEADOS
                  ========================================== -->
             <section class="tab-panel" id="tab-registrar">
                 <div class="form-container">
@@ -285,7 +402,7 @@
                             <span class="badge-auto">AUTOGENERADO</span>
                             <div>
                                 <h3>Código Único de Estudiante a Asignar</h3>
-                                <p>Este código irrepetible identificará al estudiante automáticamente al guardar su matrícula.</p>
+                                <p>Este código irrepetible identificará al estudiante y a sus documentos digitalizados.</p>
                             </div>
                         </div>
                         <div class="code-banner-right">
@@ -339,13 +456,13 @@
                             </div>
                         </div>
 
-                        <!-- Bloque 2: Nivel, Grado y Sección -->
+                        <!-- Bloque 2: Nivel, Grado, Sección y Modalidad/Traslado -->
                         <div class="card form-section-card">
                             <div class="form-section-header">
                                 <span class="step-number">2</span>
                                 <div>
-                                    <h3>Ubicación Académica (Nivel, Grado y Sección)</h3>
-                                    <p>Los grados y secciones se ajustan automáticamente según el nivel elegido.</p>
+                                    <h3>Ubicación Académica y Modalidad de Ingreso (Regular o Traslado)</h3>
+                                    <p>Seleccione el nivel, grado, sección y si el estudiante ingresa por matrícula regular o por traslado desde otra I.E.</p>
                                 </div>
                             </div>
 
@@ -361,18 +478,32 @@
 
                                 <div class="form-group">
                                     <label for="regGrado">Grado <span class="req">*</span></label>
-                                    <select id="regGrado" required>
-                                        <!-- Se llena dinámicamente según el Nivel -->
-                                    </select>
+                                    <select id="regGrado" required></select>
                                     <small class="field-hint" id="regGradoHint">En Primaria disponible de 1° a 6° grado.</small>
                                 </div>
 
                                 <div class="form-group">
                                     <label for="regSeccion">Sección <span class="req">*</span></label>
-                                    <select id="regSeccion" required>
-                                        <!-- Se llena dinámicamente según el Nivel -->
-                                    </select>
+                                    <select id="regSeccion" required></select>
                                     <small class="field-hint" id="regSeccionHint">En Primaria secciones A, B y C.</small>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label for="regModalidad">Modalidad de Matrícula <span class="req">*</span></label>
+                                    <select id="regModalidad">
+                                        <option value="Regular">Matrícula Regular (Propia I.E. / Nuevo Ingreso)</option>
+                                        <option value="Traslado Externo Entrante">Traslado Externo Entrante (Procedente de otra I.E.)</option>
+                                        <option value="Reingreso">Reingreso / Ratificación</option>
+                                    </select>
+                                    <small class="field-hint">Indique si proviene de un traslado de otra institución.</small>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="regColegioProcedencia">I.E. de Procedencia <span class="optional-tag">(Si es Traslado Externo)</span></label>
+                                    <input type="text" id="regColegioProcedencia" placeholder="Ej. I.E. Nuestra Señora de Guadalupe (Dejar vacío si es regular)">
+                                    <small class="field-hint">Nombre del colegio de origen en caso de traslado.</small>
                                 </div>
                             </div>
                         </div>
@@ -432,6 +563,62 @@
                             </div>
                         </div>
 
+                        <!-- Bloque 4: Subir Documentos Escaneados en Matrícula (PDF, PNG, JPG, JPEG) -->
+                        <div class="card form-section-card doc-upload-section-card">
+                            <div class="form-section-header">
+                                <span class="step-number">4</span>
+                                <div>
+                                    <h3>Subir Documentos Escaneados de Matrícula (PDF, PNG, JPG, JPEG)</h3>
+                                    <p>Adjunte los documentos escaneados del alumno (DNI, Ficha de Matrícula, Certificado de Estudios, Resolución de Traslado, etc.).</p>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-3">
+                                <div class="form-group">
+                                    <label for="regDocAmbito">Clasificación del Documento</label>
+                                    <select id="regDocAmbito">
+                                        <option value="Interno">Documento Interno (De la propia I.E.)</option>
+                                        <option value="Externo">Documento Externo / Traslado (De otra I.E. o entidad)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="regDocTipo">Tipo de Documento a Adjuntar</label>
+                                    <select id="regDocTipo">
+                                        <option value="DNI Escaneado (Estudiante / Apoderado)">DNI Escaneado (Estudiante / Apoderado)</option>
+                                        <option value="Ficha Única de Matrícula (FUM)">Ficha Única de Matrícula (FUM)</option>
+                                        <option value="Partida de Nacimiento">Partida de Nacimiento Escaneada</option>
+                                        <option value="Certificado Oficial de Estudios (Traslado)">Certificado Oficial de Estudios (Traslado)</option>
+                                        <option value="Resolución de Traslado Externo (SIAGIE)">Resolución de Traslado Externo (SIAGIE)</option>
+                                        <option value="Constancia de Vacante por Traslado">Constancia de Vacante por Traslado</option>
+                                        <option value="Constancia de No Adeudo">Constancia de No Adeudo</option>
+                                        <option value="Boleta de Notas / Informe de Progreso">Boleta de Notas / Informe de Progreso</option>
+                                        <option value="Otro Documento de Matrícula">Otro Documento de Matrícula</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="regDocFile">Seleccionar Archivo Escaneado (.pdf, .png, .jpg, .jpeg)</label>
+                                    <input type="file" id="regDocFile" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple class="file-input">
+                                </div>
+                            </div>
+
+                            <div class="upload-dropzone" id="regDropzone">
+                                <div class="dropzone-content">
+                                    <span class="dropzone-icon">📎</span>
+                                    <div>
+                                        <strong>Arrastre aquí los documentos escaneados o seleccione arriba</strong>
+                                        <p>Formatos aceptados: <code>PDF</code>, <code>PNG</code>, <code>JPG</code>, <code>JPEG</code>. Puede adjuntar varios documentos en una misma matrícula.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Lista de Archivos Escaneados Adjuntados a esta Matrícula -->
+                            <div class="staged-docs-container" id="regStagedDocsList">
+                                <!-- Se renderiza dinámicamente -->
+                            </div>
+                        </div>
+
                         <!-- Acciones del Formulario -->
                         <div class="form-actions-bar">
                             <button type="reset" class="btn btn-outline" id="btnLimpiarRegistro">
@@ -443,7 +630,7 @@
                                     <polyline points="17 21 17 13 7 13 7 21"/>
                                     <polyline points="7 3 7 8 15 8"/>
                                 </svg>
-                                Registrar Estudiante y Generar Código Único
+                                Completar Matrícula, Guardar Documentos y Generar Código
                             </button>
                         </div>
                     </form>
@@ -535,13 +722,11 @@
                                     <th>Nivel / Aula</th>
                                     <th>Contacto del Estudiante</th>
                                     <th>Padre / Madre / Apoderado</th>
-                                    <th>Tel. Apoderado</th>
+                                    <th>Docs. Escaneados</th>
                                     <th>Acciones Administrativas</th>
                                 </tr>
                             </thead>
-                            <tbody id="searchTableBody">
-                                <!-- Renderizado dinámico -->
-                            </tbody>
+                            <tbody id="searchTableBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -565,9 +750,7 @@
                             <input type="text" id="editSearchInput" placeholder="Buscar por código (EST-...), DNI o nombre...">
                         </div>
 
-                        <div class="selector-list" id="editStudentList">
-                            <!-- Lista interactiva de estudiantes para corregir -->
-                        </div>
+                        <div class="selector-list" id="editStudentList"></div>
                     </div>
 
                     <!-- Columna Derecha: Formulario de Corrección -->
@@ -575,7 +758,7 @@
                         <div id="editEmptyState" class="empty-edit-state">
                             <div class="empty-icon">✎</div>
                             <h3>Seleccione un estudiante de la lista izquierda</h3>
-                            <p>Podrá corregir sus nombres, apellidos, cambiarlo de nivel, grado o sección, así como actualizar su correo, teléfono o los datos de su padre/madre/apoderado.</p>
+                            <p>Podrá corregir sus nombres, apellidos, cambiarlo de nivel, grado o sección, actualizar su modalidad de traslado o los datos de su padre/madre/apoderado.</p>
                         </div>
 
                         <form id="formCorregirEstudiante" class="hidden" novalidate>
@@ -587,7 +770,7 @@
                                 </div>
                                 <div class="edit-header-actions">
                                     <button type="button" class="btn btn-outline btn-sm" id="btnViewCardFromEdit">
-                                        Ver Ficha Completa
+                                        Ver Ficha y Documentos
                                     </button>
                                     <button type="button" class="btn btn-danger-outline btn-sm" id="btnDeleteStudent">
                                         Eliminar Registro
@@ -632,7 +815,7 @@
                                 </div>
                             </div>
 
-                            <h4 class="subsection-title">Nivel, Grado y Sección</h4>
+                            <h4 class="subsection-title">Nivel, Grado, Sección y Procedencia</h4>
                             <div class="form-grid-3">
                                 <div class="form-group">
                                     <label for="editNivel">Nivel Educativo <span class="req">*</span></label>
@@ -648,6 +831,22 @@
                                 <div class="form-group">
                                     <label for="editSeccion">Sección <span class="req">*</span></label>
                                     <select id="editSeccion" required></select>
+                                </div>
+                            </div>
+
+                            <div class="form-grid-2">
+                                <div class="form-group">
+                                    <label for="editModalidad">Modalidad de Ingreso / Traslado</label>
+                                    <select id="editModalidad">
+                                        <option value="Regular">Matrícula Regular</option>
+                                        <option value="Traslado Externo Entrante">Traslado Externo Entrante (Desde otra I.E.)</option>
+                                        <option value="Traslado Externo Saliente">Traslado Externo Saliente (Hacia otra I.E.)</option>
+                                        <option value="Reingreso">Reingreso</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="editColegioProcedencia">I.E. de Procedencia / Destino</label>
+                                    <input type="text" id="editColegioProcedencia" placeholder="Nombre de la I.E. en caso de traslado">
                                 </div>
                             </div>
 
@@ -700,7 +899,167 @@
             </section>
 
             <!-- ==========================================
-                 SUBAPARTADO 5: BASE DE DATOS Y EXCEL
+                 SUBAPARTADO 5: DOCUMENTOS INTERNOS, EXTERNOS Y TRASLADOS
+                 ========================================== -->
+            <section class="tab-panel" id="tab-documentos">
+                <!-- Resumen de Documentos -->
+                <div class="stats-grid">
+                    <article class="stat-card stat-blue">
+                        <div class="stat-icon">📂</div>
+                        <div class="stat-info">
+                            <span class="stat-label">Total Digitalizados</span>
+                            <h3 class="stat-value" id="docStatTotal">0</h3>
+                            <span class="stat-meta">Archivos PDF, PNG, JPG y JPEG</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card stat-emerald">
+                        <div class="stat-icon">🏛️</div>
+                        <div class="stat-info">
+                            <span class="stat-label">Documentos Internos</span>
+                            <h3 class="stat-value" id="docStatInternos">0</h3>
+                            <span class="stat-meta">FUM, DNI, Boletas, Constancias I.E.</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card stat-indigo">
+                        <div class="stat-icon">🌐</div>
+                        <div class="stat-info">
+                            <span class="stat-label">Documentos Externos</span>
+                            <h3 class="stat-value" id="docStatExternos">0</h3>
+                            <span class="stat-meta">Certificados y entidades externas</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card stat-amber">
+                        <div class="stat-icon">🔄</div>
+                        <div class="stat-info">
+                            <span class="stat-label">Expedientes de Traslado</span>
+                            <h3 class="stat-value" id="docStatTraslados">0</h3>
+                            <span class="stat-meta">Resoluciones SIAGIE y Vacantes</span>
+                        </div>
+                    </article>
+                </div>
+
+                <!-- Tarjeta para Subir Nuevo Documento Interno / Externo / Traslado -->
+                <div class="card" style="margin-bottom: 20px;">
+                    <div class="card-header">
+                        <div>
+                            <h3>Digitalizar y Subir Nuevo Documento Escaneado (Interno, Externo o Traslado)</h3>
+                            <p>Seleccione al estudiante, clasifique si el documento es Interno o Externo (como traslados de otra I.E.) y adjunte el archivo en <strong>PDF, PNG, JPG o JPEG</strong>.</p>
+                        </div>
+                    </div>
+
+                    <form id="formSubirDocumentoRepositorio" novalidate>
+                        <div class="form-grid-3">
+                            <div class="form-group">
+                                <label for="docSelectEstudiante">Estudiante Asociado <span class="req">*</span></label>
+                                <select id="docSelectEstudiante" required>
+                                    <!-- Se llena con los estudiantes registrados -->
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="docSelectAmbito">Ámbito del Documento <span class="req">*</span></label>
+                                <select id="docSelectAmbito" required>
+                                    <option value="Interno">Documento Interno (Emitido o archivado en la I.E.)</option>
+                                    <option value="Externo">Documento Externo (Procedente de otra I.E. / Traslado / UGEL)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="docSelectTipo">Categoría / Tipo de Documento <span class="req">*</span></label>
+                                <select id="docSelectTipo" required>
+                                    <optgroup label="Documentos Internos (Propia I.E.)">
+                                        <option value="Ficha Única de Matrícula (FUM)">Ficha Única de Matrícula (FUM)</option>
+                                        <option value="DNI Escaneado (Estudiante y Apoderado)">DNI Escaneado (Estudiante y Apoderado)</option>
+                                        <option value="Constancia de Matrícula / Estudios Interna">Constancia de Matrícula / Estudios Interna</option>
+                                        <option value="Boleta de Notas / Informe Académico">Boleta de Notas / Informe Académico</option>
+                                        <option value="Compromiso de Honor y Reglamento Interno">Compromiso de Honor y Reglamento Interno</option>
+                                    </optgroup>
+                                    <optgroup label="Documentos Externos y Traslados">
+                                        <option value="Resolución de Traslado Externo (SIAGIE)">Resolución de Traslado Externo (SIAGIE)</option>
+                                        <option value="Certificado Oficial de Estudios (Traslado)">Certificado Oficial de Estudios (Colegio de Procedencia)</option>
+                                        <option value="Constancia de Vacante por Traslado">Constancia de Vacante por Traslado</option>
+                                        <option value="Constancia de No Adeudo (I.E. Origen)">Constancia de No Adeudo (I.E. de Origen)</option>
+                                        <option value="Partida de Nacimiento / Certificado Médico">Partida de Nacimiento / Certificado Médico Externo</option>
+                                        <option value="Solicitud de Traslado Saliente a otra I.E.">Solicitud de Traslado Saliente a otra I.E.</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-3">
+                            <div class="form-group">
+                                <label for="docInputProcedencia">I.E. de Procedencia / Destino <span class="optional-tag">(Para traslados/externos)</span></label>
+                                <input type="text" id="docInputProcedencia" placeholder="Ej. I.E. Nuestra Señora de Guadalupe">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="docInputArchivo">Archivo Escaneado (.pdf, .png, .jpg, .jpeg) <span class="req">*</span></label>
+                                <input type="file" id="docInputArchivo" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required class="file-input">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="docInputObservaciones">Observaciones / Detalle del Trámite</label>
+                                <input type="text" id="docInputObservaciones" placeholder="Ej. Copia visada por UGEL, traslado 2026...">
+                            </div>
+                        </div>
+
+                        <div class="form-actions-bar">
+                            <label class="checkbox-inline">
+                                <input type="checkbox" id="docCheckTraslado">
+                                <span>Marcar como expediente de <strong>Traslado Escolar</strong> (Entrante o Saliente)</span>
+                            </label>
+                            <button type="submit" class="btn btn-primary">
+                                Subir y Archivar Documento Escaneado
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Filtros por Pestañas: Todos / Internos / Externos / Traslados -->
+                <div class="card">
+                    <div class="doc-tabs-header">
+                        <div class="doc-scope-tabs">
+                            <button type="button" class="scope-tab active" data-doc-scope="TODOS">Todos los Documentos</button>
+                            <button type="button" class="scope-tab" data-doc-scope="Interno">🏛️ Documentos Internos</button>
+                            <button type="button" class="scope-tab" data-doc-scope="Externo">🌐 Documentos Externos</button>
+                            <button type="button" class="scope-tab" data-doc-scope="TRASLADOS">🔄 Solo Traslados Escolares</button>
+                        </div>
+
+                        <div class="doc-search-controls">
+                            <input type="text" id="docSearchInput" placeholder="Buscar por alumno, código, colegio o archivo...">
+                            <select id="docFormatFilter">
+                                <option value="TODOS">Todos los formatos</option>
+                                <option value="PDF">Solo PDF (.pdf)</option>
+                                <option value="IMAGEN">Solo Imágenes (.png, .jpg, .jpeg)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Cód. Doc</th>
+                                    <th>Estudiante</th>
+                                    <th>Ámbito / Clasificación</th>
+                                    <th>Tipo de Documento</th>
+                                    <th>I.E. Procedencia / Origen</th>
+                                    <th>Archivo Escaneado</th>
+                                    <th>Estado</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="documentsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SUBAPARTADO 6: BASE DE DATOS Y EXCEL
                  ========================================== -->
             <section class="tab-panel" id="tab-basedatos">
                 <div class="db-management-grid">
@@ -708,13 +1067,13 @@
                     <div class="card db-action-card highlight-excel">
                         <div class="db-card-icon excel-icon">XLS</div>
                         <h3>Exportar Base de Datos a Excel (.xlsx)</h3>
-                        <p>Genera un libro oficial de Microsoft Excel (<strong>.xlsx</strong>) con formato institucional y <strong>3 hojas separadas</strong>: <em>Padrón General</em>, <em>Nivel Primaria</em> y <em>Nivel Secundaria</em>, incluyendo todos los datos del estudiante y su apoderado.</p>
+                        <p>Genera un libro oficial de Microsoft Excel (<strong>.xlsx</strong>) con formato institucional y <strong>4 hojas separadas</strong>: <em>Padrón General</em>, <em>Nivel Primaria</em>, <em>Nivel Secundaria</em> y <em>Documentos y Traslados</em>.</p>
                         <button type="button" class="btn btn-excel btn-lg full-width" id="btnDbExportXlsx">
                             Descargar Libro de Excel Completo (.xlsx)
                         </button>
                     </div>
 
-                    <!-- Exportar a CSV (Estándar y Compatible con C#) -->
+                    <!-- Exportar a CSV -->
                     <div class="card db-action-card">
                         <div class="db-card-icon csv-icon">CSV</div>
                         <h3>Exportar en Formato CSV</h3>
@@ -746,10 +1105,10 @@
                     <div class="card db-action-card">
                         <div class="db-card-icon settings-icon">⚙</div>
                         <h3>Mantenimiento de la Base de Datos</h3>
-                        <p>Los datos están almacenados de forma persistente en su navegador (<code>LocalStorage</code> + <code>IndexedDB</code>). Puede restaurar los datos de demostración cuando lo necesite.</p>
+                        <p>Los datos y documentos escaneados están almacenados de forma persistente en su navegador (<code>LocalStorage</code> + <code>IndexedDB</code>).</p>
                         <div class="stacked-buttons">
                             <button type="button" class="btn btn-outline full-width" id="btnRestoreSeed">
-                                Restaurar Datos de Demostración
+                                Restaurar Datos y Documentos de Demostración
                             </button>
                             <button type="button" class="btn btn-danger-outline full-width" id="btnClearDatabase">
                                 Vaciar Toda la Base de Datos
@@ -761,25 +1120,45 @@
         </main>
     </div>
 
-    <!-- Modal: Ficha Completa del Estudiante / Confirmación de Matrícula -->
+    <!-- Modal: Ficha Completa del Estudiante + Sus Documentos Escaneados -->
     <div class="modal-backdrop hidden" id="studentModal">
-        <div class="modal-card">
+        <div class="modal-card modal-lg">
             <div class="modal-header">
                 <div>
-                    <span class="modal-badge">FICHA OFICIAL DE MATRÍCULA</span>
+                    <span class="modal-badge">FICHA OFICIAL DE MATRÍCULA Y EXPEDIENTE</span>
                     <h3 id="modalStudentTitle">Ficha del Estudiante</h3>
                 </div>
                 <button type="button" class="modal-close" id="btnCloseModal" aria-label="Cerrar">&times;</button>
             </div>
-            <div class="modal-body" id="modalStudentContent">
-                <!-- Contenido dinámico -->
-            </div>
+            <div class="modal-body" id="modalStudentContent"></div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" id="btnPrintFicha">
                     Imprimir Ficha
                 </button>
                 <button type="button" class="btn btn-primary" id="btnEditFromModal">
                     Corregir Datos de este Estudiante
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Visor de Documentos Escaneados (PDF, PNG, JPG, JPEG) -->
+    <div class="modal-backdrop hidden" id="documentViewerModal">
+        <div class="modal-card modal-xl">
+            <div class="modal-header">
+                <div>
+                    <span class="modal-badge" id="viewerDocBadge">VISOR DE DOCUMENTO ESCANEADO</span>
+                    <h3 id="viewerDocTitle">Vista Previa del Documento</h3>
+                </div>
+                <button type="button" class="modal-close" id="btnCloseDocViewer" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="modal-body" id="viewerDocBody"></div>
+            <div class="modal-footer">
+                <a href="#" id="btnDownloadScannedDoc" download class="btn btn-excel">
+                    Descargar Archivo Original
+                </a>
+                <button type="button" class="btn btn-outline" id="btnCloseDocViewerFooter">
+                    Cerrar Visor
                 </button>
             </div>
         </div>

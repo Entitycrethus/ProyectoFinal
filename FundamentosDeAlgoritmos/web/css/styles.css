@@ -1250,3 +1250,570 @@ body {
         max-width: 100%;
     }
 }
+
+
+/* ==========================================================================
+   Pantalla de Login Administrativo
+   ========================================================================== */
+.login-overlay {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow-y: auto;
+}
+
+.login-container {
+    background: #ffffff;
+    border-radius: 20px;
+    max-width: 980px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+
+.login-brand-panel {
+    background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    padding: 36px 34px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 22px;
+}
+
+.login-brand-badge {
+    display: inline-block;
+    align-self: flex-start;
+    background: rgba(59, 130, 246, 0.2);
+    border: 1px solid rgba(147, 197, 253, 0.35);
+    color: #93c5fd;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 4px 12px;
+    border-radius: 999px;
+}
+
+.login-brand-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.brand-logo-lg {
+    width: 60px;
+    height: 60px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    flex-shrink: 0;
+}
+
+.login-brand-header h1 {
+    font-size: 1.45rem;
+    font-weight: 800;
+}
+
+.login-brand-header p {
+    font-size: 0.86rem;
+    color: #cbd5e1;
+    margin-top: 2px;
+}
+
+.login-features-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.login-features-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.lf-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.login-features-list strong {
+    display: block;
+    font-size: 0.9rem;
+    color: #ffffff;
+}
+
+.login-features-list small {
+    font-size: 0.78rem;
+    color: #94a3b8;
+}
+
+.login-demo-accounts {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-md);
+    padding: 14px;
+}
+
+.demo-accounts-title {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #93c5fd;
+    letter-spacing: 0.05em;
+    margin-bottom: 10px;
+}
+
+.demo-account-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.demo-acc-btn {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.demo-acc-btn:hover {
+    background: rgba(59, 130, 246, 0.25);
+    border-color: #60a5fa;
+}
+
+.demo-acc-btn code {
+    color: #fde047;
+    font-family: Consolas, monospace;
+}
+
+.login-form-panel {
+    padding: 42px 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: #ffffff;
+}
+
+.login-form-header {
+    margin-bottom: 24px;
+}
+
+.login-form-header h2 {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+.login-form-header p {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    margin-top: 4px;
+}
+
+.login-error-alert {
+    background: var(--danger-light);
+    border: 1px solid #fca5a5;
+    color: var(--danger);
+    padding: 11px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 0.84rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+
+.password-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-input-wrapper input {
+    width: 100%;
+    padding-right: 60px;
+}
+
+.btn-toggle-pass {
+    position: absolute;
+    right: 8px;
+    background: #f1f5f9;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.login-footer-note {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* ==========================================================================
+   Chip de Usuario Conectado en la Barra Superior
+   ========================================================================== */
+.user-session-Chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--border-subtle);
+    padding: 5px 10px 5px 6px;
+    border-radius: 999px;
+}
+
+.user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb, #1e40af);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.user-session-info {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+}
+
+.user-session-info strong {
+    font-size: 0.82rem;
+    color: var(--text-main);
+}
+
+.user-session-info span {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.btn-logout {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.btn-logout:hover {
+    background: #fecaca;
+}
+
+/* ==========================================================================
+   Zona de Subida de Documentos Escaneados en Matrícula (PDF, PNG, JPG, JPEG)
+   ========================================================================== */
+.doc-upload-section-card {
+    border: 1px solid #bfdbfe;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.upload-dropzone {
+    border: 2px dashed #93c5fd;
+    background-color: #eff6ff;
+    border-radius: var(--radius-md);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    margin-top: 8px;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.dragover {
+    border-color: var(--primary);
+    background-color: #dbeafe;
+}
+
+.dropzone-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.dropzone-icon {
+    font-size: 1.8rem;
+}
+
+.dropzone-content strong {
+    display: block;
+    font-size: 0.92rem;
+    color: #1e3a8a;
+}
+
+.dropzone-content p {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.staged-docs-container {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.staged-doc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+}
+
+.staged-doc-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.doc-format-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+}
+
+.format-pdf {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.format-img {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+}
+
+.staged-doc-info {
+    min-width: 0;
+}
+
+.staged-doc-info strong {
+    display: block;
+    font-size: 0.84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.staged-doc-info small {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Subapartado: Documentos Internos, Externos y Traslados
+   ========================================================================== */
+.checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.88rem;
+    cursor: pointer;
+    margin-right: auto;
+}
+
+.doc-tabs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.doc-scope-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.scope-tab {
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: #f8fafc;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.scope-tab:hover {
+    background: #eff6ff;
+    color: var(--primary);
+}
+
+.scope-tab.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+}
+
+.doc-search-controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.doc-search-controls input,
+.doc-search-controls select {
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: 0.86rem;
+}
+
+.doc-search-controls input {
+    min-width: 250px;
+}
+
+.ambito-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.ambito-interno {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.ambito-externo {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.traslado-pill {
+    display: inline-block;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    margin-top: 3px;
+}
+
+/* ==========================================================================
+   Visor Modal de Documentos Escaneados (PDF e Imágenes)
+   ========================================================================== */
+.modal-lg {
+    max-width: 780px;
+}
+
+.modal-xl {
+    max-width: 920px;
+}
+
+.viewer-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    background: #f8fafc;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    font-size: 0.84rem;
+}
+
+.viewer-canvas-box {
+    background: #1e293b;
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 420px;
+    max-height: 68vh;
+    overflow: auto;
+}
+
+.viewer-canvas-box img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.viewer-canvas-box iframe,
+.viewer-canvas-box embed {
+    width: 100%;
+    height: 520px;
+    border: none;
+    border-radius: 6px;
+    background: #ffffff;
+}
+
+@media (max-width: 860px) {
+    .login-container {
+        grid-template-columns: 1fr;
+    }
+    .staged-docs-container {
+        grid-template-columns: 1fr;
+    }
+}
