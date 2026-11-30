@@ -263,7 +263,7 @@ const ExcelServicio = {
         const listaSecundaria = estudiantes.filter(e => e.nivel === 'Secundaria');
 
         const sheetGeneral = this._construirHojaXml(
-            'INSTITUCIÓN EDUCATIVA - PADRÓN GENERAL DE ESTUDIANTES Y APODERADOS',
+            'I.E. N° 80892 "LOS PINOS" - TRUJILLO | PADRÓN GENERAL DE ESTUDIANTES Y APODERADOS',
             `Total de registros: ${estudiantes.length} estudiantes | Generado el: ${fechaHoy}`,
             encabezados,
             mapearFilas(estudiantes),
@@ -271,7 +271,7 @@ const ExcelServicio = {
         );
 
         const sheetPrimaria = this._construirHojaXml(
-            'INSTITUCIÓN EDUCATIVA - NÓMINA DE NIVEL PRIMARIA',
+            'I.E. N° 80892 "LOS PINOS" - TRUJILLO | NÓMINA DE NIVEL PRIMARIA',
             `Total en Primaria: ${listaPrimaria.length} estudiantes | Generado el: ${fechaHoy}`,
             encabezados,
             mapearFilas(listaPrimaria),
@@ -279,7 +279,7 @@ const ExcelServicio = {
         );
 
         const sheetSecundaria = this._construirHojaXml(
-            'INSTITUCIÓN EDUCATIVA - NÓMINA DE NIVEL SECUNDARIA',
+            'I.E. N° 80892 "LOS PINOS" - TRUJILLO | NÓMINA DE NIVEL SECUNDARIA',
             `Total en Secundaria: ${listaSecundaria.length} estudiantes | Generado el: ${fechaHoy}`,
             encabezados,
             mapearFilas(listaSecundaria),
@@ -319,7 +319,7 @@ const ExcelServicio = {
         ]);
 
         const sheetDocumentos = this._construirHojaXml(
-            'INSTITUCIÓN EDUCATIVA - REGISTRO DE DOCUMENTOS INTERNOS, EXTERNOS Y TRASLADOS',
+            'I.E. N° 80892 "LOS PINOS" - TRUJILLO | REGISTRO DE DOCUMENTOS INTERNOS, EXTERNOS Y TRASLADOS',
             `Total de documentos digitalizados: ${listaDocs.length} | Generado el: ${fechaHoy}`,
             encabezadosDocs,
             filasDocs,
@@ -373,9 +373,9 @@ const ExcelServicio = {
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF14532D"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1B6E33"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
   </fills>
   <borders count="2">

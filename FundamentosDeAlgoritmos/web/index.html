@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SGE - Sistema de Gestión Escolar | Administración, Matrícula y Documentos</title>
+    <title>I.E. N° 80892 "Los Pinos" - Trujillo | Sistema de Gestión Escolar</title>
+    <link rel="icon" type="image/jpeg" href="img/escudo-los-pinos.jpg">
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -16,13 +17,10 @@
                 <div class="login-brand-badge">SISTEMA OFICIAL SGE 2026</div>
                 <div class="login-brand-header">
                     <div class="brand-logo-lg">
-                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
-                            <path d="M6 12v5c3 3 9 3 12 0v-5"/>
-                        </svg>
+                        <img src="img/escudo-los-pinos.jpg" alt="Escudo I.E. 80892 Los Pinos">
                     </div>
                     <div>
-                        <h1>Institución Educativa</h1>
+                        <h1><small>INSTITUCIÓN EDUCATIVA N° 80892</small>"Los Pinos" - Trujillo</h1>
                         <p>Sistema Integrado de Matrícula, Padrón Estudiantil y Gestión Documentaria</p>
                     </div>
                 </div>
@@ -100,7 +98,7 @@
                 </form>
 
                 <div class="login-footer-note">
-                    <span>🔒 Acceso exclusivo para personal administrativo autorizado de la institución.</span>
+                    <span>🔒 Acceso exclusivo para personal administrativo autorizado de la I.E. N° 80892 "Los Pinos".</span>
                 </div>
             </div>
         </div>
@@ -111,15 +109,12 @@
          ====================================================================== -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
-            <div class="brand-logo" aria-hidden="true">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
-                    <path d="M6 12v5c3 3 9 3 12 0v-5"/>
-                </svg>
+            <div class="brand-logo">
+                <img src="img/escudo-los-pinos.jpg" alt="Escudo I.E. 80892 Los Pinos">
             </div>
             <div class="brand-text">
-                <h1>I.E. Gestión Escolar</h1>
-                <span>Portal Administrativo</span>
+                <h1>I.E. 80892 "Los Pinos"</h1>
+                <span>Trujillo • Portal Administrativo</span>
             </div>
         </div>
 
@@ -885,6 +880,46 @@
                                 </div>
                             </div>
 
+                            <!-- Documentos del expediente: agregar y eliminar PDF / imágenes escaneadas -->
+                            <h4 class="subsection-title">Documentos Escaneados del Expediente (PDF, PNG, JPG, JPEG)</h4>
+                            <div class="edit-docs-panel">
+                                <div class="edit-docs-list" id="editDocsList"></div>
+
+                                <div class="edit-docs-upload-title">+ Agregar nuevos documentos a esta matrícula</div>
+                                <div class="form-grid-3">
+                                    <div class="form-group">
+                                        <label for="editDocAmbito">Clasificación</label>
+                                        <select id="editDocAmbito">
+                                            <option value="Interno">Documento Interno (De la propia I.E.)</option>
+                                            <option value="Externo">Documento Externo / Traslado</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="editDocTipo">Tipo de Documento</label>
+                                        <select id="editDocTipo">
+                                            <option value="DNI Escaneado (Estudiante / Apoderado)">DNI Escaneado (Estudiante / Apoderado)</option>
+                                            <option value="Ficha Única de Matrícula (FUM)">Ficha Única de Matrícula (FUM)</option>
+                                            <option value="Partida de Nacimiento">Partida de Nacimiento</option>
+                                            <option value="Certificado Oficial de Estudios (Traslado)">Certificado Oficial de Estudios (Traslado)</option>
+                                            <option value="Resolución de Traslado Externo (SIAGIE)">Resolución de Traslado Externo (SIAGIE)</option>
+                                            <option value="Constancia de Vacante por Traslado">Constancia de Vacante por Traslado</option>
+                                            <option value="Constancia de No Adeudo">Constancia de No Adeudo</option>
+                                            <option value="Boleta de Notas / Informe de Progreso">Boleta de Notas / Informe de Progreso</option>
+                                            <option value="Otro Documento de Matrícula">Otro Documento de Matrícula</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="editDocFile">Archivo(s) (.pdf, .png, .jpg, .jpeg)</label>
+                                        <input type="file" id="editDocFile" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple>
+                                    </div>
+                                </div>
+                                <div style="display:flex; justify-content:flex-end;">
+                                    <button type="button" class="btn btn-primary btn-sm" id="btnEditAddDocs">
+                                        📎 Adjuntar documento(s) al expediente
+                                    </button>
+                                </div>
+                            </div>
+
                             <div class="form-actions-bar">
                                 <button type="button" class="btn btn-outline" id="btnCancelEdit">
                                     Descartar Cambios
@@ -1124,9 +1159,12 @@
     <div class="modal-backdrop hidden" id="studentModal">
         <div class="modal-card modal-lg">
             <div class="modal-header">
-                <div>
-                    <span class="modal-badge">FICHA OFICIAL DE MATRÍCULA Y EXPEDIENTE</span>
-                    <h3 id="modalStudentTitle">Ficha del Estudiante</h3>
+                <div class="modal-header-brand">
+                    <img src="img/escudo-los-pinos.jpg" alt="Escudo I.E. 80892 Los Pinos">
+                    <div>
+                        <span class="modal-badge">I.E. N° 80892 "LOS PINOS" • FICHA OFICIAL DE MATRÍCULA Y EXPEDIENTE</span>
+                        <h3 id="modalStudentTitle">Ficha del Estudiante</h3>
+                    </div>
                 </div>
                 <button type="button" class="modal-close" id="btnCloseModal" aria-label="Cerrar">&times;</button>
             </div>

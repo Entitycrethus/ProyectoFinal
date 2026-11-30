@@ -812,7 +812,112 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('editCorreoApo').value = est.correoApoderado || '';
         document.getElementById('editObservaciones').value = est.observaciones || '';
 
+        renderizarDocumentosEdicion();
         renderizarListaSelectorEdicion();
+    }
+
+    // -------------------------------------------------------------------------
+    // Documentos del expediente dentro de la edición de matrícula
+    // -------------------------------------------------------------------------
+    const editDocsList = document.getElementById('editDocsList');
+    const editDocFile = document.getElementById('editDocFile');
+    const editDocAmbito = document.getElementById('editDocAmbito');
+    const editDocTipo = document.getElementById('editDocTipo');
+
+    function renderizarDocumentosEdicion() {
+        if (!estudianteSeleccionadoEdicion) {
+            editDocsList.innerHTML = '';
+            return;
+        }
+        const docs = db.obtenerDocumentosPorEstudiante(estudianteSeleccionadoEdicion);
+        if (docs.length === 0) {
+            editDocsList.innerHTML = `<div class="edit-docs-empty">Este estudiante aún no tiene documentos escaneados en su expediente.</div>`;
+            return;
+        }
+        editDocsList.innerHTML = docs.map(d => {
+            const esPdf = (d.mimeType || '').includes('pdf') || (d.nombreArchivo || '').toLowerCase().endsWith('.pdf');
+            const kb = Math.max(1, Math.round((d.tamanoBytes || 0) / 1024));
+            return `
+                <div class="edit-doc-row ${d.ambito === 'Externo' ? 'externo' : ''}">
+                    <div class="edit-doc-row-info">
+                        <span class="doc-format-badge ${esPdf ? 'format-pdf' : 'format-img'}">${esPdf ? 'PDF' : 'IMG'}</span>
+                        <div>
+                            <strong>${escaparHtml(d.tipoDocumento)}</strong>
+                            <small>${escaparHtml(d.id)} • ${escaparHtml(d.ambito)}${d.esTraslado ? ' • Traslado' : ''} • ${escaparHtml(d.nombreArchivo)} (${kb} KB)</small>
+                        </div>
+                    </div>
+                    <div class="table-actions">
+                        <button type="button" class="btn btn-outline btn-sm" data-ver-doc="${escaparHtml(d.id)}">Ver</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" data-eliminar-doc="${escaparHtml(d.id)}">Eliminar</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    editDocTipo.addEventListener('change', () => {
+        const t = editDocTipo.value.toLowerCase();
+        if (t.includes('traslado') || t.includes('vacante')) {
+            editDocAmbito.value = 'Externo';
+        }
+    });
+
+    document.getElementById('btnEditAddDocs').addEventListener('click', async () => {
+        if (!estudianteSeleccionadoEdicion) return;
+        const archivos = Array.from(editDocFile.files || []);
+        if (archivos.length === 0) {
+            mostrarNotificacion('Seleccione al menos un archivo PDF, PNG, JPG o JPEG para adjuntar.', 'error');
+            return;
+        }
+
+        const est = db.buscarPorCodigo(estudianteSeleccionadoEdicion);
+        const ambito = editDocAmbito.value;
+        const tipoDoc = editDocTipo.value;
+        const tl = tipoDoc.toLowerCase();
+        const esTraslado = ambito === 'Externo' || tl.includes('traslado') || tl.includes('vacante');
+        let agregados = 0;
+
+        for (const archivo of archivos) {
+            if (!validador.esArchivoEscaneadoValido(archivo)) {
+                mostrarNotificacion(`Formato no permitido (${archivo.name}). Solo PDF, PNG, JPG y JPEG.`, 'error');
+                continue;
+            }
+            try {
+                const dataUrl = await leerArchivoComoDataURL(archivo);
+                const ext = archivo.name.split('.').pop().toLowerCase();
+                db.registrarDocumento({
+                    codigoEstudiante: est.codigo,
+                    ambito,
+                    tipoDocumento: tipoDoc,
+                    esTraslado,
+                    colegioProcedencia: ambito === 'Externo'
+                        ? (est.colegioProcedencia || 'Otra I.E.')
+                        : 'Propia Institución Educativa',
+                    nombreArchivo: archivo.name,
+                    mimeType: archivo.type || (ext === 'pdf' ? 'application/pdf' : `image/${ext === 'jpg' ? 'jpeg' : ext}`),
+                    tamanoBytes: archivo.size,
+                    dataUrl,
+                    observaciones: 'Agregado desde la edición de matrícula.'
+                });
+                agregados++;
+            } catch (err) {
+                mostrarNotificacion(`No se pudo leer ${archivo.name}.`, 'error');
+            }
+        }
+
+        editDocFile.value = '';
+        if (agregados > 0) {
+            refrescarVistasDocumentos();
+            mostrarNotificacion(`${agregados} documento(s) agregado(s) al expediente de ${est.codigo}.`, 'success');
+        }
+    });
+
+    function refrescarVistasDocumentos() {
+        actualizarIndicadoresGlobales();
+        renderizarDocumentosEdicion();
+        renderizarModuloDocumentos();
+        if (document.getElementById('tab-buscar').classList.contains('active')) renderizarTablaBusqueda();
+        if (document.getElementById('tab-dashboard').classList.contains('active')) renderizarDashboard();
     }
 
     formCorregir.addEventListener('submit', (e) => {
@@ -1043,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td><span class="code-chip">${escaparHtml(d.id)}</span></td>
                     <td>
                         <strong>${escaparHtml(d.nombreEstudiante)}</strong>
-                        <div style="font-size:0.75rem; color:#1d4ed8; font-family:Consolas,monospace;">${escaparHtml(d.codigoEstudiante)}</div>
+                        <div style="font-size:0.75rem; color:#1b6e33; font-family:Consolas,monospace;">${escaparHtml(d.codigoEstudiante)}</div>
                     </td>
                     <td>
                         <span class="ambito-badge ${d.ambito === 'Interno' ? 'ambito-interno' : 'ambito-externo'}">
@@ -1179,7 +1284,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="ficha-grid">
                 <div class="ficha-box">
                     <span>Código Único de Estudiante</span>
-                    <strong style="font-family:Consolas,monospace; color:#1d4ed8; font-size:1.1rem;">${escaparHtml(est.codigo)}</strong>
+                    <strong style="font-family:Consolas,monospace; color:#1b6e33; font-size:1.1rem;">${escaparHtml(est.codigo)}</strong>
                 </div>
                 <div class="ficha-box">
                     <span>DNI / Documento</span>
@@ -1268,8 +1373,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const idDoc = btnEliminarDoc.dataset.eliminarDoc;
             if (window.confirm(`¿Desea eliminar el documento digitalizado ${idDoc}?`)) {
                 db.eliminarDocumento(idDoc);
-                actualizarIndicadoresGlobales();
-                renderizarModuloDocumentos();
+                refrescarVistasDocumentos();
+                if (!studentModal.classList.contains('hidden') && estudianteActualModal) {
+                    abrirModalFichaEstudiante(estudianteActualModal);
+                }
                 mostrarNotificacion(`Documento ${idDoc} eliminado.`, 'info');
             }
         }
